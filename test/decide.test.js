@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { chooseAction, classifyBlocker, checkboxesToTick, planProfileFill } = require("../lib/decide");
+const { chooseAction, classifyBlocker, checkboxesToTick, planProfileFill, hasWorkToDo } = require("../lib/decide");
 
 const action = (label, extra = {}) => ({ label, visible: true, disabled: false, target: { tag: "button", text: label }, ...extra });
 const input = (extra) => ({ type: "text", autocomplete: "", descriptor: "", hasValue: false, target: { tag: "input" }, ...extra });
@@ -18,6 +18,14 @@ test("chooseAction prefers accept over generic next", () => {
 
 test("chooseAction keeps the Wi2 button ids ahead of label matching", () => {
   assert.equal(chooseAction([action("Next"), action("同意", { target: { tag: "a", id: "button_accept" } })]).target.id, "button_accept");
+});
+
+test("hasWorkToDo counts a disabled connect button or a terms box as work", () => {
+  const scan = (extra) => ({ actions: [], inputs: [], checkboxes: [], ...extra });
+  assert.equal(hasWorkToDo(scan({ actions: [action("Connect", { disabled: true })] })), true);
+  assert.equal(hasWorkToDo(scan({ checkboxes: [{ label: "I agree to the terms", required: false }] })), true);
+  assert.equal(hasWorkToDo(scan({ actions: [action("Cancel", { disabled: true })] })), false);
+  assert.equal(hasWorkToDo(scan({})), false);
 });
 
 test("chooseAction ignores hidden and disabled buttons", () => {

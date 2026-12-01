@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Free Wi-Fi</title></head>
+<body>
+<form method="post" action="/login?require=terms">
+  <p><label><input type="checkbox" name="terms" value="yes" id="terms"> I agree to the Terms of Use</label></p>
+  <button type="submit" id="go" disabled>Connect</button>
+</form>
+<script>
+document.getElementById("terms").addEventListener("change", (event) => {
+  document.getElementById("go").disabled = !event.target.checked;
+});
+</script>
+</body></html>
