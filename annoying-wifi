@@ -409,6 +409,10 @@ generic_portal_failed() {
     result="still_captive"
     reason="Clicked through the portal, but the network is still blocked."
   fi
+  if [[ -z "${output}" ]]; then
+    result="helper_missing"
+    reason="The portal helper is not installed (needs node and Playwright); sign in by hand."
+  fi
   [[ -n "${result}" ]] || result="failed"
   [[ -n "${reason}" ]] || reason="Could not get through this portal automatically."
 

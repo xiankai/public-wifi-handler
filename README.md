@@ -19,7 +19,7 @@ A captive portal without Wi2/USEN markers goes to the same headless helper as a 
 
 It stops without submitting anything when the page asks for card details, a password, a phone number or SMS code, or an email address, and tells you why in the "Wi-Fi needs a hand" notification. These portals never get the native popup's blind clicks. After a failure it leaves that portal host alone for 10 minutes so the 30-second loop does not keep relaunching Chromium.
 
-Every failed browser attempt keeps a capture folder under `~/Library/Logs/annoying-wifi-captures/<time>-<pid>/`: the HTML and a screenshot of the first page, the page before each click, the final page, and `result.json` with the outcome and the actions taken. Successful runs delete theirs, and only the newest 30 are kept.
+Every failed browser attempt keeps a capture folder under `~/Library/Logs/annoying-wifi-captures/<time>-<pid>/` with numbered HTML and PNG pairs (`01-initial`, `NN-before-click-N`, `NN-final`) and `result.json` with the outcome and the actions taken. Successful runs delete theirs, and only the newest 30 are kept.
 
 ## Notifications
 
