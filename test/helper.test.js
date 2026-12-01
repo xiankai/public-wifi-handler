@@ -50,6 +50,13 @@ test("Japanese demographics portal: fills birth year and gender from the profile
   );
 });
 
+test("submit disabled until the terms box is ticked: ticks, then clicks the enabled button", async (t) => {
+  const run = await runScenario(t, "disabled-until-ticked");
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.deepEqual(run.result.clicked, ["Connect"]);
+  assert.deepEqual(run.server.state.submissions, [{ terms: "yes" }]);
+});
+
 test("JS-rendered portal: waits for the button to appear", async (t) => {
   const run = await runScenario(t, "js-rendered");
   assert.equal(run.code, 0, run.stdout + run.stderr);

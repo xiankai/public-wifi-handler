@@ -112,6 +112,15 @@ test("a cleared portal is recorded, then replayed from the recipe", async (t) =>
   assert.equal(portal.recipes()[0].successes, 2);
 });
 
+test("a disabled-until-ticked portal replays the tick before the click", async (t) => {
+  const portal = await portalWithRecipes(t, "disabled-until-ticked");
+  assert.equal((await portal.run()).result.recipe, "recorded");
+  const replay = await portal.run();
+  assert.equal(replay.code, 0, replay.stdout + replay.stderr);
+  assert.equal(replay.result.recipe, "replayed");
+  assert.deepEqual(portal.server.state.submissions, [{ terms: "yes" }]);
+});
+
 test("a two-step portal replays across both pages", async (t) => {
   const portal = await portalWithRecipes(t, "two-step");
   assert.equal((await portal.run()).result.recipe, "recorded");
