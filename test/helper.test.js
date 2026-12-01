@@ -1,0 +1,114 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { startPortalServer, runHelper } = require("./support/portal-server");
+
+async function runScenario(t, scenario, env = {}) {
+  const server = await startPortalServer(scenario);
+  t.after(() => server.close());
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "portal-capture-"));
+  t.after(() => fs.rmSync(captureDir, { recursive: true, force: true }));
+  const run = await runHelper(server.captiveUrl, {
+    ANNOYING_WIFI_CAPTURE_DIR: captureDir,
+    ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
+    ...env,
+  });
+  return { ...run, server, captureDir, captures: fs.readdirSync(captureDir).sort() };
+}
+
+test("click-through portal: ticks the terms box, skips the newsletter, clicks Connect", async (t) => {
+  const run = await runScenario(t, "click-through");
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.result, "cleared");
+  assert.equal(run.server.state.online, true);
+  assert.deepEqual(run.result.clicked, ["Connect"]);
+  assert.deepEqual(run.server.state.submissions, [{ session: "abc123", terms: "yes" }]);
+});
+
+test("two-step portal: clicks Connect then Accept", async (t) => {
+  const run = await runScenario(t, "two-step");
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.deepEqual(run.result.clicked, ["Connect", "Accept"]);
+  assert.equal(run.server.state.online, true);
+});
+
+test("Japanese demographics portal: fills birth year and gender from the profile", async (t) => {
+  const run = await runScenario(t, "demographics-ja", { ANNOYING_WIFI_BIRTH_YEAR: "1995", ANNOYING_WIFI_GENDER: "Female" });
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.deepEqual(run.server.state.submissions, [{ birth: "1995", gender: "f", agree: "1" }]);
+  assert.deepEqual(run.result.clicked, ["同意して接続"]);
+  assert.deepEqual(
+    run.result.trace.map((step) => [step.action, step.profile || step.label]),
+    [
+      ["select", "birthYear"],
+      ["select", "gender"],
+      ["check", "利用規約に同意する"],
+      ["click", "同意して接続"],
+    ],
+  );
+});
+
+test("JS-rendered portal: waits for the button to appear", async (t) => {
+  const run = await runScenario(t, "js-rendered");
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.deepEqual(run.result.clicked, ["インターネットに接続"]);
+});
+
+for (const [scenario, blocker] of [
+  ["payment", "payment"],
+  ["email-signup", "email_signup"],
+  ["sms", "phone_verification"],
+]) {
+  test(`${scenario} portal: stops without submitting and keeps a capture`, async (t) => {
+    const run = await runScenario(t, scenario);
+    assert.equal(run.code, 3, run.stdout + run.stderr);
+    assert.equal(run.result.result, "blocked");
+    assert.equal(run.result.blocker, blocker);
+    assert.deepEqual(run.result.clicked, []);
+    assert.deepEqual(run.server.state.submissions, []);
+    assert.deepEqual(run.captures, ["01-initial.html", "01-initial.png", "02-final.html", "02-final.png", "result.json"]);
+  });
+}
+
+test("portal with no button: reports no_action and captures the page", async (t) => {
+  const run = await runScenario(t, "no-button");
+  assert.equal(run.code, 2, run.stdout + run.stderr);
+  assert.equal(run.result.result, "no_action");
+  assert.ok(run.captures.includes("02-final.html"));
+  const saved = JSON.parse(fs.readFileSync(path.join(run.captureDir, "result.json"), "utf8"));
+  assert.equal(saved.result, "no_action");
+  assert.match(fs.readFileSync(path.join(run.captureDir, "02-final.html"), "utf8"), /ask a staff member/);
+});
+
+test("portal that stays captive after the click: reports still_captive with the pre-click page", async (t) => {
+  const run = await runScenario(t, "still-captive");
+  assert.equal(run.code, 4, run.stdout + run.stderr);
+  assert.equal(run.result.result, "still_captive");
+  assert.deepEqual(run.server.state.submissions, [{}]);
+  assert.deepEqual(run.captures, [
+    "01-initial.html",
+    "01-initial.png",
+    "02-before-click-1.html",
+    "02-before-click-1.png",
+    "03-final.html",
+    "03-final.png",
+    "result.json",
+  ]);
+});
+
+test("unreachable portal: reports an error with the network failure text", async (t) => {
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "portal-capture-"));
+  t.after(() => fs.rmSync(captureDir, { recursive: true, force: true }));
+  const server = await startPortalServer("no-button");
+  await server.close();
+  const run = await runHelper(server.captiveUrl, {
+    ANNOYING_WIFI_CAPTURE_DIR: captureDir,
+    ANNOYING_WIFI_NAVIGATION_TIMEOUT_MS: "3000",
+  });
+  assert.equal(run.code, 1);
+  assert.equal(run.result.result, "error");
+  assert.match(run.stdout, /net::ERR_CONNECTION_REFUSED/);
+  assert.ok(fs.existsSync(path.join(captureDir, "result.json")));
+});

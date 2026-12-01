@@ -2,8 +2,11 @@
   "name": "annoying-wifi",
   "version": "1.0.0",
   "private": true,
-  "description": "macOS LaunchAgent scripts for accepting captive portals used by DOUTOR, Starbucks, and Tully's/USEN.",
+  "description": "macOS LaunchAgent that gets through captive portals: tuned flows for Wi2/USEN, a generic clicker for the rest.",
   "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --test test/"
+  },
   "dependencies": {
     "playwright": "^1.52.0"
   }

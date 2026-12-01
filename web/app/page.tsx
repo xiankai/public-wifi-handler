@@ -32,6 +32,9 @@ export default function Home() {
             It checks every 30 seconds, notices the Starbucks, DOUTOR, and
             Tully&apos;s/USEN portals through Apple&apos;s hotspot probe, then taps
             the right buttons with headless Chromium or the local portal API.
+            Any other portal gets a generic clicker that accepts the terms and
+            presses connect, stops if it asks for payment, a phone number, a
+            password or an email, and saves the page whenever it fails.
           </p>
           <p>
             <CopyAgentPrompt className="inline-link" copiedLabel="Copied">
@@ -42,7 +45,7 @@ export default function Home() {
         </section>
 
         <section className="paper-row">
-          <span className="row-key">supports</span>
+          <span className="row-key">tuned for</span>
           <span className="row-val">
             <code>DOUTOR_FREE_Wi-Fi</code>
             <code>at_STARBUCKS_Wi2</code>
@@ -50,6 +53,7 @@ export default function Home() {
             <code>Wi2free</code>
             <code>Wi2</code>
             <code>tullys_Wi-Fi</code>
+            <code>any other portal (generic)</code>
           </span>
         </section>
 

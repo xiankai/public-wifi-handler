@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>フリーWi-Fi</title>
+<style>.box input{position:absolute;opacity:0;width:1px;height:1px}.box span{display:inline-block;padding:4px}</style></head>
+<body>
+<h1>フリーWi-Fiへようこそ</h1>
+<form method="post" action="/login?require=birth,gender,agree">
+  <label for="birth">生年</label>
+  <select id="birth" name="birth"><option value="">選択してください</option>
+    <option value="1985">1985年</option><option value="1990">1990年</option><option value="1995">1995年</option></select>
+  <label for="gender">性別</label>
+  <select id="gender" name="gender"><option value="">選択してください</option>
+    <option value="m">男性</option><option value="f">女性</option><option value="x">回答しない</option></select>
+  <p class="box"><label><input type="checkbox" name="agree" value="1"><span>利用規約に同意する</span></label></p>
+  <a href="/portal/no-button">同意しない</a>
+  <button type="submit">同意して接続</button>
+</form>
+</body></html>

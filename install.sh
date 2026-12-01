@@ -13,6 +13,8 @@ mkdir -p "${HOME}/Library/Logs"
 
 cp "${ROOT_DIR}/annoying-wifi" "${HOME}/.local/bin/annoying-wifi"
 cp "${ROOT_DIR}/annoying-wifi-browser-accept.js" "${APP_DIR}/annoying-wifi-browser-accept.js"
+rm -rf "${APP_DIR}/lib"
+cp -R "${ROOT_DIR}/lib" "${APP_DIR}/lib"
 cp "${ROOT_DIR}/package.json" "${APP_DIR}/package.json"
 chmod +x "${HOME}/.local/bin/annoying-wifi"
 chmod +x "${APP_DIR}/annoying-wifi-browser-accept.js"

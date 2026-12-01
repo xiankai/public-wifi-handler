@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Cafe Free Wi-Fi</title></head>
+<body>
+<h1>Welcome to Cafe Free Wi-Fi</h1>
+<form method="post" action="/login?require=terms&amp;forbid=newsletter">
+  <input type="hidden" name="session" value="abc123">
+  <p><label><input type="checkbox" name="terms" value="yes" required> I agree to the Terms of Use</label></p>
+  <p><label><input type="checkbox" name="newsletter" value="yes"> Send me the newsletter</label></p>
+  <p><a href="/privacy">Privacy policy</a></p>
+  <button type="button" onclick="history.back()">Cancel</button>
+  <button type="submit">Connect</button>
+</form>
+</body></html>
