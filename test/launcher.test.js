@@ -37,6 +37,7 @@ function runLauncher(sandbox, server) {
     ANNOYING_WIFI_APP_DIR: ROOT,
     ANNOYING_WIFI_CONFIG_FILE: path.join(sandbox.dir, "missing-config"),
     ANNOYING_WIFI_LOG_DIR: sandbox.logs,
+    ANNOYING_WIFI_DATA_DIR: path.join(sandbox.dir, "data"),
     ANNOYING_WIFI_CAPTIVE_CHECK_URL: server.captiveUrl,
     ANNOYING_WIFI_GENERAL_CHECK_URL: `${server.origin}/example`,
     ANNOYING_WIFI_GSTATIC_CHECK_URL: `${server.origin}/generate_204`,
@@ -84,6 +85,23 @@ test("launcher clears an unrecognized click-through portal and drops the capture
   const calls = readCalls(sandbox);
   assert.ok(calls.some((call) => call.includes("terminal-notifier") && call.includes("Wi-Fi Connected")), calls.join("\n"));
   assert.ok(!calls.some((call) => /^(open|osascript) /.test(call)), calls.join("\n"));
+});
+
+test("launcher replays the saved recipe on the next visit", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+
+  await runLauncher(sandbox, server);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.equal(fs.readdirSync(path.join(sandbox.dir, "data", "recipes")).length, 1);
+
+  server.state.online = false;
+  const run = await runLauncher(sandbox, server);
+  assert.equal(run.code, 0, run.stderr);
+  const status = readStatus(sandbox);
+  assert.equal(status.result, "recipe_replay_success");
+  assert.match(status.detail, /^fingerprint=127\.0\.0\.1-[0-9a-f]{16} /);
 });
 
 test("launcher stops on a payment portal, keeps the capture, and backs off", async (t) => {

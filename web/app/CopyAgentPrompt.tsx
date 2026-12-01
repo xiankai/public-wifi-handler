@@ -12,7 +12,7 @@ const AGENT_PROMPT = `Install annoying-wifi on this Mac.
    And tail the status:
      cat "$HOME/Library/Logs/annoying-wifi.status"
 
-Cafe Wi-Fi sometimes makes you re-accept the same permission screen every hour or so. This runs every 30 seconds, detects the DOUTOR, Starbucks, and Tully's/USEN portals, and auto-accepts them with headless Chromium or the local portal API. Tuned SSIDs: DOUTOR_FREE_Wi-Fi, at_STARBUCKS_Wi2, Wi2_Free, Wi2free, Wi2, and tullys_Wi-Fi. Any other portal gets a generic clicker that accepts the terms and presses connect, stops on payment, phone, password or email fields, and saves the page to ~/Library/Logs/annoying-wifi-captures when it fails.`;
+Cafe Wi-Fi sometimes makes you re-accept the same permission screen every hour or so. This runs every 30 seconds, detects the DOUTOR, Starbucks, and Tully's/USEN portals, and auto-accepts them with headless Chromium or the local portal API. Tuned SSIDs: DOUTOR_FREE_Wi-Fi, at_STARBUCKS_Wi2, Wi2_Free, Wi2free, Wi2, and tullys_Wi-Fi. Any other portal gets a generic clicker that accepts the terms and presses connect, stops on payment, phone, password or email fields, and saves the page to ~/Library/Logs/annoying-wifi-captures when it fails. Cleared portals are saved as recipes (keyed by portal host and form shape) and replayed on the next visit.`;
 
 type Props = {
   children: React.ReactNode;

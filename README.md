@@ -21,6 +21,12 @@ It stops without submitting anything when the page asks for card details, a pass
 
 Every failed browser attempt keeps a capture folder under `~/Library/Logs/annoying-wifi-captures/<time>-<pid>/` with numbered HTML and PNG pairs (`01-initial`, `NN-before-click-N`, `NN-final`) and `result.json` with the outcome and the actions taken. Successful runs delete theirs, and only the newest 30 are kept.
 
+## Recipes
+
+Every portal the browser helper clears is saved as a recipe in `~/Library/Application Support/annoying-wifi/recipes/<fingerprint>.json`. The fingerprint is the portal's host plus a hash of its form shape: input types and names, selects, checkboxes and the labels of its connect/accept buttons. It leaves out field values, hidden tokens, query strings and the SSID. The recipe lists the steps that worked (tick, select, fill, click) and names profile fields like `birthYear` instead of storing the values, so changing your config changes what a replay fills in.
+
+On the next visit to a portal with the same fingerprint the helper replays the recipe without the generic search and confirms through `captive.apple.com`; the status file then says `recipe_replay_success`. If a step's target is gone or the network is still blocked, it counts a failure on the recipe, saves a `replay-failed` capture, reloads the portal and falls back to the generic clicker, which re-records the recipe when it gets through. The payment, password, phone and email stop applies during replay too.
+
 ## Notifications
 
 When a portal is detected you get a single, grouped notification that updates in place:
@@ -69,4 +75,5 @@ launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.$USER.annoying-
 rm -f "$HOME/Library/LaunchAgents/com.$USER.annoying-wifi.plist"
 rm -f "$HOME/.local/bin/annoying-wifi"
 rm -rf "$HOME/.local/share/annoying-wifi"
+rm -rf "$HOME/Library/Application Support/annoying-wifi"
 ```

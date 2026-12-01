@@ -12,6 +12,8 @@ LAST_REFRESH_FILE="${LOG_DIR}/annoying-wifi.last-refresh"
 LAST_BROWSER_RESULT_FILE="${LOG_DIR}/annoying-wifi.last-browser-result.json"
 BROWSER_CAPTURE_DIR="${LOG_DIR}/annoying-wifi-captures"
 GENERIC_BACKOFF_FILE="${LOG_DIR}/annoying-wifi.generic-backoff"
+DATA_DIR="${ANNOYING_WIFI_DATA_DIR:-${HOME}/Library/Application Support/annoying-wifi}"
+RECIPE_DIR="${DATA_DIR}/recipes"
 GENERIC_BACKOFF_SECONDS="${ANNOYING_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
 CAPTURE_KEEP_COUNT=30
 TARGET_SSIDS=("DOUTOR_FREE_Wi-Fi" "at_STARBUCKS_Wi2" "Wi2_Free" "Wi2free" "Wi2" "tullys_Wi-Fi")
@@ -516,7 +518,7 @@ open_portal_if_needed() {
 
   if [[ -x "${BROWSER_ACCEPT_HELPER}" ]] && command -v node >/dev/null 2>&1; then
     capture_run_dir="$(new_capture_dir)"
-    if browser_output="$(ANNOYING_WIFI_CAPTURE_DIR="${capture_run_dir}" ANNOYING_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
+    if browser_output="$(ANNOYING_WIFI_CAPTURE_DIR="${capture_run_dir}" ANNOYING_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" ANNOYING_WIFI_RECIPE_DIR="${RECIPE_DIR}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
       BROWSER_RESULT="clicked"
       print -r -- "${browser_output}" > "${LAST_BROWSER_RESULT_FILE}"
       sleep 3
@@ -524,7 +526,11 @@ open_portal_if_needed() {
         DIRECT_ACCEPTED=1
         rm -rf "${capture_run_dir}"
         log "Browser automation cleared captive portal. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} output=${browser_output}"
-        write_status "browser_accept_success" "${location}"
+        if [[ "$(browser_result_field "${browser_output}" recipe)" == "replayed" ]]; then
+          write_status "recipe_replay_success" "fingerprint=$(browser_result_field "${browser_output}" fingerprint) location=${location}"
+        else
+          write_status "browser_accept_success" "${location}"
+        fi
         notify success
         rm -f "${response_headers}" "${response_body}"
         return 0
