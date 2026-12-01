@@ -25,7 +25,7 @@ Every failed browser attempt keeps a capture folder under `~/Library/Logs/annoyi
 
 Every portal the browser helper clears is saved as a recipe in `~/Library/Application Support/annoying-wifi/recipes/<fingerprint>.json`. The fingerprint is the portal's host plus a hash of its form shape: input types and names, selects, checkboxes and the labels of its connect/accept buttons. It leaves out field values, hidden tokens, query strings and the SSID. The recipe lists the steps that worked (tick, select, fill, click) and names profile fields like `birthYear` instead of storing the values, so changing your config changes what a replay fills in.
 
-On the next visit to a portal with the same fingerprint the helper replays the recipe without the generic search and confirms through `captive.apple.com`; the status file then says `recipe_replay_success`. If a step's target is gone or the network is still blocked, it counts a failure on the recipe, saves a `replay-failed` capture, reloads the portal and falls back to the generic clicker, which re-records the recipe when it gets through. The payment, password, phone and email stop applies during replay too.
+On the next visit to a portal with the same fingerprint the helper replays the recipe without the generic search and confirms through `captive.apple.com`; the status file then says `recipe_replay_success`. If a step's target is gone or the network is still blocked, it counts a failure on the recipe and saves a `replay-failed` capture. If the captive check passes anyway it stops there; otherwise it reloads the portal and falls back to the generic clicker, which re-records the recipe when it gets through. The payment, password, phone and email stop applies during replay too.
 
 ## Notifications
 
