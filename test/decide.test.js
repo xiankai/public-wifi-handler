@@ -1,0 +1,73 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { chooseAction, classifyBlocker, checkboxesToTick, planProfileFill } = require("../lib/decide");
+
+const action = (label, extra = {}) => ({ label, visible: true, disabled: false, target: { tag: "button", text: label }, ...extra });
+const input = (extra) => ({ type: "text", autocomplete: "", descriptor: "", hasValue: false, target: { tag: "input" }, ...extra });
+
+test("chooseAction skips refusal and paid buttons", () => {
+  assert.equal(chooseAction([action("同意しない"), action("同意して接続")]).label, "同意して接続");
+  assert.equal(chooseAction([action("Cancel"), action("Buy premium"), action("Connect")]).label, "Connect");
+  assert.equal(chooseAction([action("Login with LINE"), action("Log in with Facebook")]), null);
+});
+
+test("chooseAction prefers accept over generic next", () => {
+  assert.equal(chooseAction([action("Next"), action("Accept")]).label, "Accept");
+  assert.equal(chooseAction([action("Connect"), action("Continue to proceed")]).label, "Continue to proceed");
+});
+
+test("chooseAction keeps the Wi2 button ids ahead of label matching", () => {
+  assert.equal(chooseAction([action("Next"), action("同意", { target: { tag: "a", id: "button_accept" } })]).target.id, "button_accept");
+});
+
+test("chooseAction ignores hidden and disabled buttons", () => {
+  assert.equal(chooseAction([action("Connect", { visible: false }), action("Accept", { disabled: true })]), null);
+});
+
+test("classifyBlocker stops on payment, password, phone and email fields", () => {
+  assert.equal(classifyBlocker([input({ autocomplete: "cc-number" })]).reason, "payment");
+  assert.equal(classifyBlocker([input({ descriptor: "カード番号" })]).reason, "payment");
+  assert.equal(classifyBlocker([input({ type: "password" })]).reason, "credentials");
+  assert.equal(classifyBlocker([input({ type: "tel" })]).reason, "phone_verification");
+  assert.equal(classifyBlocker([input({ type: "email" })]).reason, "email_signup");
+  assert.equal(classifyBlocker([input({ descriptor: "メールアドレス" })]).reason, "email_signup");
+  assert.equal(classifyBlocker([input({ descriptor: "birth year" })]), null);
+});
+
+test("checkboxesToTick ticks terms and required boxes but not marketing opt-ins", () => {
+  const boxes = [
+    { label: "I agree to the Terms of Use", required: false },
+    { label: "", required: true },
+    { label: "Send me the newsletter", required: false },
+    { label: "メルマガを受け取る", required: true },
+    { label: "Remember me", required: false },
+  ];
+  assert.deepEqual(
+    checkboxesToTick(boxes).map((box) => box.label),
+    ["I agree to the Terms of Use", ""],
+  );
+});
+
+test("planProfileFill picks birth year and gender selects from the profile", () => {
+  const scan = {
+    bodyText: "生年 性別",
+    inputs: [],
+    selects: [
+      { target: { tag: "select", name: "birth" }, selected: "", options: [{ value: "1990", text: "1990年" }] },
+      { target: { tag: "select", name: "gender" }, selected: "", options: [{ value: "f", text: "女性" }, { value: "m", text: "男性" }] },
+    ],
+  };
+  const steps = planProfileFill(scan, { birthYear: "1990", gender: "Male" });
+  assert.deepEqual(
+    steps.map((step) => [step.action, step.target.name, step.profile, step.option]),
+    [
+      ["select", "birth", "birthYear", "1990年"],
+      ["select", "gender", "gender", "男性"],
+    ],
+  );
+});
+
+test("planProfileFill does nothing on pages without demographic wording", () => {
+  const scan = { bodyText: "Choose a language", inputs: [], selects: [{ target: {}, selected: "", options: [{ value: "1990", text: "1990" }] }] };
+  assert.deepEqual(planProfileFill(scan, { birthYear: "1990", gender: "Male" }), []);
+});

@@ -1,0 +1,126 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFile } = require("node:child_process");
+const { ROOT, startPortalServer } = require("./support/portal-server");
+
+const STUBS = {
+  "terminal-notifier": "exit 0",
+  osascript: "echo no_match",
+  open: "exit 0",
+  networksetup: "exit 0",
+  ifconfig: "exit 0",
+  pgrep: "exit 1",
+};
+
+function makeSandbox(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bin = path.join(dir, "bin");
+  const logs = path.join(dir, "logs");
+  fs.mkdirSync(bin);
+  fs.mkdirSync(logs);
+  const calls = path.join(dir, "calls.log");
+  for (const [name, body] of Object.entries(STUBS)) {
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nprintf '%s\\n' "${name} $*" >> "${calls}"\n${body}\n`, { mode: 0o755 });
+  }
+  return { dir, bin, logs, calls };
+}
+
+function runLauncher(sandbox, server) {
+  const env = {
+    HOME: process.env.HOME,
+    USER: process.env.USER || "tester",
+    ANNOYING_WIFI_PATH_PREFIX: `${sandbox.bin}:${path.dirname(process.execPath)}`,
+    ANNOYING_WIFI_APP_DIR: ROOT,
+    ANNOYING_WIFI_CONFIG_FILE: path.join(sandbox.dir, "missing-config"),
+    ANNOYING_WIFI_LOG_DIR: sandbox.logs,
+    ANNOYING_WIFI_CAPTIVE_CHECK_URL: server.captiveUrl,
+    ANNOYING_WIFI_GENERAL_CHECK_URL: `${server.origin}/example`,
+    ANNOYING_WIFI_GSTATIC_CHECK_URL: `${server.origin}/generate_204`,
+    ANNOYING_WIFI_SETTLE_MS: "200",
+    ANNOYING_WIFI_VERIFY_TIMEOUT_MS: "2000",
+    ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
+  };
+  return new Promise((resolve) => {
+    execFile("/bin/zsh", [path.join(ROOT, "annoying-wifi")], { env, timeout: 90000 }, (error, stdout, stderr) => {
+      resolve({ code: error ? error.code : 0, stdout, stderr });
+    });
+  });
+}
+
+function readStatus(sandbox) {
+  const text = fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.status"), "utf8");
+  return Object.fromEntries(
+    text
+      .trim()
+      .split("\n")
+      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+  );
+}
+
+function readCalls(sandbox) {
+  return fs.existsSync(sandbox.calls) ? fs.readFileSync(sandbox.calls, "utf8").trim().split("\n") : [];
+}
+
+function captureRuns(sandbox) {
+  const dir = path.join(sandbox.logs, "annoying-wifi-captures");
+  return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+}
+
+test("launcher clears an unrecognized click-through portal and drops the capture", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+
+  const run = await runLauncher(sandbox, server);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.equal(server.state.online, true);
+  assert.deepEqual(captureRuns(sandbox), []);
+
+  const calls = readCalls(sandbox);
+  assert.ok(calls.some((call) => call.includes("terminal-notifier") && call.includes("Wi-Fi Connected")), calls.join("\n"));
+  assert.ok(!calls.some((call) => /^(open|osascript) /.test(call)), calls.join("\n"));
+});
+
+test("launcher stops on a payment portal, keeps the capture, and backs off", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("payment");
+  t.after(() => server.close());
+
+  const first = await runLauncher(sandbox, server);
+  assert.equal(first.code, 0, first.stderr);
+  const status = readStatus(sandbox);
+  assert.equal(status.result, "generic_portal_blocked");
+  assert.deepEqual(server.state.submissions, []);
+
+  const runs = captureRuns(sandbox);
+  assert.equal(runs.length, 1);
+  const runDir = path.join(sandbox.logs, "annoying-wifi-captures", runs[0]);
+  assert.match(status.detail, new RegExp(`capture=${runDir}`));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(runDir, "result.json"), "utf8")).blocker, "payment");
+
+  const calls = readCalls(sandbox);
+  assert.ok(calls.some((call) => call.includes("Wi-Fi needs a hand") && call.includes("payment")), calls.join("\n"));
+  assert.ok(!calls.some((call) => /^(open|osascript) /.test(call)), calls.join("\n"));
+
+  const second = await runLauncher(sandbox, server);
+  assert.equal(second.code, 0, second.stderr);
+  assert.equal(readStatus(sandbox).result, "generic_portal_backoff");
+  assert.equal(captureRuns(sandbox).length, 1);
+});
+
+test("launcher reports online without touching the portal helper", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+
+  const run = await runLauncher(sandbox, server);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "online_no_captive");
+  assert.ok(!server.state.requests.some((request) => request.includes("/portal/")));
+});

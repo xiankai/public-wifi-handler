@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Loading</title></head>
+<body><div id="app">Loading…</div>
+<script>
+setTimeout(() => {
+  const button = document.createElement("button");
+  button.textContent = "インターネットに接続";
+  button.addEventListener("click", async () => {
+    await fetch("/login", { method: "POST", body: "via=js" });
+    document.getElementById("app").textContent = "接続しました";
+  });
+  document.getElementById("app").replaceChildren(button);
+}, 800);
+</script>
+</body></html>
