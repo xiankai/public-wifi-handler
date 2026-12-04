@@ -39,6 +39,10 @@ ANNOYING_WIFI_LLM_MODEL_PATH="$HOME/Library/Application Support/annoying-wifi/mo
 
 With a model path the helper starts `llama-server` (`brew install llama.cpp`) on a free local port for that portal and stops it afterwards. To use a server that is already running instead (llama.cpp, Ollama, LM Studio), set `ANNOYING_WIFI_LLM_URL` to its OpenAI-compatible base URL, e.g. `http://127.0.0.1:11434/v1`, and `ANNOYING_WIFI_LLM_MODEL` to the model name it expects. With neither set, or when the server does not answer, the run ends as it did before and the result says `agent: unavailable`.
 
+## Bot checks
+
+The helper never tries to get past a bot check. When a portal shows a visible Cloudflare Turnstile, reCAPTCHA or hCaptcha widget that has not been answered (invisible ones and the reCAPTCHA badge don't count), or a page such as "Verify you are human" or a security checkpoint, the clicker, the recipe replay and the local model all stop. The helper then opens the same page, with its cookies, in a visible Chromium window and sends a "Wi-Fi needs a hand" notification asking you to click the check there. Clicking the notification does not open another browser. If the network comes online some other way meanwhile, for example through Apple's sign-in sheet, it stops waiting. Once the check is gone it carries on in that window with the recipe, the clicker and the model as usual, and closes the window when it is done. If nobody clicks within 3 minutes (`ANNOYING_WIFI_HANDOFF_TIMEOUT_MS`, `0` turns the window off) it stops with `blocker: bot_check`, and the portal goes into the usual 10-minute backoff.
+
 ## Notifications
 
 When a portal is detected you get a single, grouped notification that updates in place:

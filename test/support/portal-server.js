@@ -90,6 +90,8 @@ function runHelper(url, env = {}) {
           ANNOYING_WIFI_SETTLE_MS: "200",
           ANNOYING_WIFI_VERIFY_TIMEOUT_MS: "2000",
           ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
+          ANNOYING_WIFI_HANDOFF_HEADLESS: "1",
+          ANNOYING_WIFI_NOTIFY_COMMAND: "",
           ...env,
         },
         timeout: 60000,

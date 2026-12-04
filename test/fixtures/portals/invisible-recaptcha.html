@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Free Wi-Fi</title>
+<style>.grecaptcha-badge{position:fixed;right:0;bottom:14px;width:256px;height:60px}.grecaptcha-badge iframe{width:256px;height:60px;border:0}</style></head>
+<body>
+<h1>Free Wi-Fi</h1>
+<form method="post" action="/login?require=terms">
+  <div class="g-recaptcha" data-size="invisible" data-sitekey="test"></div>
+  <textarea name="g-recaptcha-response" style="display:none"></textarea>
+  <p><label><input type="checkbox" name="terms" value="yes"> I accept the terms of use</label></p>
+  <button type="submit">Connect</button>
+</form>
+<div class="grecaptcha-badge"><iframe title="reCAPTCHA" src="about:blank?k=test&size=invisible"></iframe></div>
+</body></html>

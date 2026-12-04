@@ -37,8 +37,10 @@ export default function Home() {
             password or an email, and saves the page whenever it fails. If the
             clicker gets stuck and you have set up a local model, a small
             on-device LLM reads the page and picks the next click, limited to the
-            same rules. Once a portal is cleared, the steps are saved and
-            replayed on the next visit without the model.
+            same rules. It never tries to beat a CAPTCHA: when a portal shows a
+            bot check, it opens that page in a visible window, asks you to click
+            the check, and carries on from there. Once a portal is cleared, the
+            steps are saved and replayed on the next visit without the model.
           </p>
           <p>
             <CopyAgentPrompt className="inline-link" copiedLabel="Copied">

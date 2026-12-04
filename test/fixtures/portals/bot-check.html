@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Free Wi-Fi</title></head>
+<body>
+<h1>Free Wi-Fi</h1>
+<form method="post" action="/login?require=cf-turnstile-response">
+  <div class="cf-turnstile" data-sitekey="test" style="width:300px;height:65px"><input type="hidden" name="cf-turnstile-response" value=""></div>
+  <button type="submit">Connect</button>
+</form>
+<script>
+if (document.cookie.includes("seen=1")) {
+  setTimeout(() => { document.querySelector("[name='cf-turnstile-response']").value = "token"; }, 1500);
+}
+document.cookie = "seen=1; path=/";
+</script>
+</body></html>
