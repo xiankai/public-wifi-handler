@@ -19,7 +19,7 @@ function readBody(request) {
 }
 
 async function startPortalServer(scenario) {
-  const state = { scenario, online: false, submissions: [], requests: [] };
+  const state = { scenario, online: false, submissions: [], requests: [], llm: null, llmPrompts: [] };
 
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
@@ -32,6 +32,19 @@ async function startPortalServer(scenario) {
         return response.writeHead(200, { "Content-Type": "text/html" }).end(body);
       }
       return response.writeHead(302, { Location: `${state.origin}/portal/${state.scenario}` }).end();
+    }
+
+    if (url.pathname === "/v1/models") {
+      return response.writeHead(200, { "Content-Type": "application/json" }).end('{"data":[{"id":"stub"}]}');
+    }
+
+    if (url.pathname === "/v1/chat/completions" && request.method === "POST") {
+      const body = JSON.parse(await readBody(request));
+      const prompt = body.messages.at(-1).content;
+      state.llmPrompts.push(prompt);
+      const [name, args] = state.llm(prompt, state.llmPrompts.length);
+      const message = { role: "assistant", content: "", tool_calls: [{ id: "call", type: "function", function: { name, arguments: JSON.stringify(args) } }] };
+      return response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ choices: [{ message }] }));
     }
 
     if (url.pathname.startsWith("/portal/")) {

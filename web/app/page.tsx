@@ -34,9 +34,11 @@ export default function Home() {
             the right buttons with headless Chromium or the local portal API.
             Any other portal gets a generic clicker that accepts the terms and
             presses connect, stops if it asks for payment, a phone number, a
-            password or an email, and saves the page whenever it fails. Once a
-            portal is cleared, the steps are saved and replayed on the next
-            visit.
+            password or an email, and saves the page whenever it fails. If the
+            clicker gets stuck and you have set up a local model, a small
+            on-device LLM reads the page and picks the next click, limited to the
+            same rules. Once a portal is cleared, the steps are saved and
+            replayed on the next visit without the model.
           </p>
           <p>
             <CopyAgentPrompt className="inline-link" copiedLabel="Copied">

@@ -27,6 +27,18 @@ Every portal the browser helper clears is saved as a recipe in `~/Library/Applic
 
 On the next visit to a portal with the same fingerprint the helper replays the recipe without the generic search and confirms through `captive.apple.com`; the status file then says `recipe_replay_success`. If a step's target is gone or the network is still blocked, it counts a failure on the recipe and saves a `replay-failed` capture. If the captive check passes anyway it stops there; otherwise it reloads the portal and falls back to the generic clicker, which re-records the recipe when it gets through. The payment, password, phone and email stop applies during replay too.
 
+## Local model for stuck portals
+
+When the generic clicker finds nothing to press, or presses something and the network stays blocked, the helper can ask a local LLM. It reloads the portal and shows the model the page text and a numbered list of its buttons, checkboxes, dropdowns and text boxes, and the model answers with one tool call per turn: `click`, `check`, `select`, `fill` or `give_up`, up to 8 turns. The model can only point at a listed control and name a profile field (`birthYear`, `gender`); it never types free text. The helper refuses paid, cancel and social-login buttons, newsletter checkboxes, and any page with payment, password, phone or email fields, the same as the clicker, and tells the model what it refused. A portal the model clears is saved as a recipe like any other, so the next visit replays it without the model. Its browser result (`annoying-wifi.last-browser-result.json`) says `"recipe": "agent_recorded"`.
+
+It runs only when a model is configured in `~/.config/annoying-wifi/config`, and it has to be on disk already, since nothing can be downloaded from behind a portal:
+
+```sh
+ANNOYING_WIFI_LLM_MODEL_PATH="$HOME/Library/Application Support/annoying-wifi/models/Qwen3.5-4B-Q4_K_M.gguf"
+```
+
+With a model path the helper starts `llama-server` (`brew install llama.cpp`) on a free local port for that portal and stops it afterwards. To use a server that is already running instead (llama.cpp, Ollama, LM Studio), set `ANNOYING_WIFI_LLM_URL` to its OpenAI-compatible base URL, e.g. `http://127.0.0.1:11434/v1`, and `ANNOYING_WIFI_LLM_MODEL` to the model name it expects. With neither set, or when the server does not answer, the run ends as it did before and the result says `agent: unavailable`.
+
 ## Notifications
 
 When a portal is detected you get a single, grouped notification that updates in place:
