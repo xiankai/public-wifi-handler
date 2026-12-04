@@ -172,6 +172,7 @@ test("a portal that adds a select after its button keeps one fingerprint across 
   assert.equal(first.code, 0, first.stdout + first.stderr);
   assert.equal(first.result.recipe, "recorded");
   assert.deepEqual(portal.server.state.submissions, [{ birth: "1990" }]);
+  assert.ok(portal.recipes()[0].shape.includes("select:birth"), JSON.stringify(portal.recipes()[0].shape));
 
   const second = await portal.run(env);
   assert.equal(second.code, 0, second.stdout + second.stderr);
