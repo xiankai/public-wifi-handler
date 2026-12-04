@@ -32,14 +32,15 @@ test("chooseAction ignores hidden and disabled buttons", () => {
   assert.equal(chooseAction([action("Connect", { visible: false }), action("Accept", { disabled: true })]), null);
 });
 
-test("classifyBlocker stops on payment, password, phone and email fields", () => {
-  assert.equal(classifyBlocker([input({ autocomplete: "cc-number" })]).reason, "payment");
-  assert.equal(classifyBlocker([input({ descriptor: "カード番号" })]).reason, "payment");
-  assert.equal(classifyBlocker([input({ type: "password" })]).reason, "credentials");
-  assert.equal(classifyBlocker([input({ type: "tel" })]).reason, "phone_verification");
-  assert.equal(classifyBlocker([input({ type: "email" })]).reason, "email_signup");
-  assert.equal(classifyBlocker([input({ descriptor: "メールアドレス" })]).reason, "email_signup");
-  assert.equal(classifyBlocker([input({ descriptor: "birth year" })]), null);
+test("classifyBlocker stops on payment, password, phone and email fields and on bot checks", () => {
+  assert.equal(classifyBlocker({ inputs: [input({ autocomplete: "cc-number" })] }).reason, "payment");
+  assert.equal(classifyBlocker({ inputs: [input({ descriptor: "カード番号" })] }).reason, "payment");
+  assert.equal(classifyBlocker({ inputs: [input({ type: "password" })] }).reason, "credentials");
+  assert.equal(classifyBlocker({ inputs: [input({ type: "tel" })] }).reason, "phone_verification");
+  assert.equal(classifyBlocker({ inputs: [input({ type: "email" })] }).reason, "email_signup");
+  assert.equal(classifyBlocker({ inputs: [input({ descriptor: "メールアドレス" })] }).reason, "email_signup");
+  assert.equal(classifyBlocker({ inputs: [input({ descriptor: "birth year" })] }), null);
+  assert.equal(classifyBlocker({ inputs: [], challenge: "widget" }).reason, "bot_check");
 });
 
 test("checkboxesToTick ticks terms and required boxes but not marketing opt-ins", () => {

@@ -119,3 +119,26 @@ test("unreachable portal: reports an error with the network failure text", async
   assert.match(run.stdout, /net::ERR_CONNECTION_REFUSED/);
   assert.ok(fs.existsSync(path.join(captureDir, "result.json")));
 });
+
+test("bot check: hands the page to a visible browser, then clears the portal once it is solved", async (t) => {
+  const run = await runScenario(t, "bot-check");
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.handoff, "cleared");
+  assert.deepEqual(run.result.clicked, ["Connect"]);
+  assert.deepEqual(run.server.state.submissions, [{ "cf-turnstile-response": "token" }]);
+});
+
+test("bot check nobody solves: stops after the handoff wait without submitting", async (t) => {
+  const run = await runScenario(t, "bot-check-stuck", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "2000" });
+  assert.equal(run.code, 3, run.stdout + run.stderr);
+  assert.equal(run.result.blocker, "bot_check");
+  assert.equal(run.result.handoff, "timed_out");
+  assert.deepEqual(run.server.state.submissions, []);
+});
+
+test("bot check with the handoff turned off: stops at once", async (t) => {
+  const run = await runScenario(t, "bot-check-stuck", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "0" });
+  assert.equal(run.code, 3, run.stdout + run.stderr);
+  assert.equal(run.result.blocker, "bot_check");
+  assert.equal(run.result.handoff, undefined);
+});
