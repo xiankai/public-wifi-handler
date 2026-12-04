@@ -136,6 +136,34 @@ test("bot check nobody solves: stops after the handoff wait without submitting",
   assert.deepEqual(run.server.state.submissions, []);
 });
 
+test("invisible reCAPTCHA badge is not a bot check: clicks through without a handoff", async (t) => {
+  const run = await runScenario(t, "invisible-recaptcha", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "2000" });
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.handoff, undefined);
+  assert.deepEqual(run.server.state.submissions, [{ "g-recaptcha-response": "", terms: "yes" }]);
+});
+
+test("bot check the owner gets past some other way: ends the wait once the network is online", async (t) => {
+  const server = await startPortalServer("bot-check-stuck");
+  t.after(() => server.close());
+  const clickUrlFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "click-url-")), "click-url");
+  fs.writeFileSync(clickUrlFile, "http://portal.example/");
+  const running = runHelper(server.captiveUrl, {
+    ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
+    ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "20000",
+    ANNOYING_WIFI_CLICK_URL_FILE: clickUrlFile,
+  });
+  const goOnline = setTimeout(() => {
+    server.state.online = true;
+  }, 3000);
+  t.after(() => clearTimeout(goOnline));
+  const run = await running;
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.handoff, "online");
+  assert.equal(fs.existsSync(clickUrlFile), false);
+  assert.deepEqual(server.state.submissions, []);
+});
+
 test("bot check with the handoff turned off: stops at once", async (t) => {
   const run = await runScenario(t, "bot-check-stuck", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "0" });
   assert.equal(run.code, 3, run.stdout + run.stderr);

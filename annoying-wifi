@@ -518,7 +518,7 @@ open_portal_if_needed() {
 
   if [[ -x "${BROWSER_ACCEPT_HELPER}" ]] && command -v node >/dev/null 2>&1; then
     capture_run_dir="$(new_capture_dir)"
-    if browser_output="$(ANNOYING_WIFI_CAPTURE_DIR="${capture_run_dir}" ANNOYING_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" ANNOYING_WIFI_RECIPE_DIR="${RECIPE_DIR}" ANNOYING_WIFI_NOTIFY_SENDER="${NOTIFY_SENDER}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
+    if browser_output="$(ANNOYING_WIFI_CAPTURE_DIR="${capture_run_dir}" ANNOYING_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" ANNOYING_WIFI_RECIPE_DIR="${RECIPE_DIR}" ANNOYING_WIFI_NOTIFY_SENDER="${NOTIFY_SENDER}" ANNOYING_WIFI_CLICK_URL_FILE="${CLICK_URL_FILE}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
       BROWSER_RESULT="clicked"
       print -r -- "${browser_output}" > "${LAST_BROWSER_RESULT_FILE}"
       sleep 3
