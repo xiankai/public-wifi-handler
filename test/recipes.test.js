@@ -165,6 +165,22 @@ test("a broken recipe falls back to the generic clicker and is re-recorded", asy
   assert.equal(repaired.steps.find((step) => step.action === "click").target.text, "Connect");
 });
 
+test("a portal that adds a select after its button keeps one fingerprint across visits", async (t) => {
+  const portal = await portalWithRecipes(t, "delayed-select");
+  const env = { ANNOYING_WIFI_BIRTH_YEAR: "1990" };
+  const first = await portal.run(env);
+  assert.equal(first.code, 0, first.stdout + first.stderr);
+  assert.equal(first.result.recipe, "recorded");
+  assert.deepEqual(portal.server.state.submissions, [{ birth: "1990" }]);
+  assert.ok(portal.recipes()[0].shape.includes("select:birth"), JSON.stringify(portal.recipes()[0].shape));
+
+  const second = await portal.run(env);
+  assert.equal(second.code, 0, second.stdout + second.stderr);
+  assert.equal(second.result.fingerprint, first.result.fingerprint);
+  assert.equal(second.result.recipe, "replayed");
+  assert.equal(portal.recipes().length, 1);
+});
+
 test("a portal that was never cleared leaves no recipe", async (t) => {
   const portal = await portalWithRecipes(t, "still-captive");
   const run = await portal.run();

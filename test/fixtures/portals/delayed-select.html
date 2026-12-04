@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>フリーWi-Fi</title></head>
+<body>
+<h1>フリーWi-Fiへようこそ</h1>
+<form id="form" method="post" action="/login?require=birth"></form>
+<script>
+const form = document.getElementById("form");
+setTimeout(() => {
+  const button = document.createElement("button");
+  button.type = "submit";
+  button.textContent = "同意して接続";
+  form.append(button);
+}, 300);
+setTimeout(() => {
+  const label = document.createElement("label");
+  label.htmlFor = "birth";
+  label.textContent = "生年";
+  const select = document.createElement("select");
+  select.id = "birth";
+  select.name = "birth";
+  select.innerHTML = '<option value="">選択してください</option><option value="1985">1985年</option><option value="1990">1990年</option>';
+  form.prepend(label, select);
+}, 900);
+</script>
+</body></html>
