@@ -379,8 +379,8 @@ test("launcher remembers the cleared portal per network name and router, without
   const rows = fs.readFileSync(networksFile(sandbox), "utf8").trim().split("\n").map((line) => line.split("\t").slice(0, 2));
   const template = `${server.origin}/portal/click-through?mac=__CLIENT_MAC__&ip=__CLIENT_IP__`;
   assert.deepEqual(rows, [
-    ["ssid:cafe_Free_Wi-Fi", template],
     ["router:5c:92:5e:e3:db:41", template],
+    ["ssid:cafe_Free_Wi-Fi", template],
   ]);
 });
 
@@ -413,4 +413,69 @@ test("launcher skips a remembered portal that does not answer and carries on as 
   const logFile = path.join(sandbox.logs, "public-wifi-handler.log");
   const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "";
   assert.doesNotMatch(log, /Using the portal remembered/);
+});
+
+test("launcher forgets a remembered portal that answers but no longer clears, without a notice or backoff", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  seedNetwork(sandbox, "router:5c:92:5e:e3:db:41", `${server.origin}/stale-portal`);
+
+  const first = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(readStatus(sandbox).result, "no_portal_window");
+  assert.ok(!readCalls(sandbox).some((call) => call.includes("Wi-Fi needs a hand")), readCalls(sandbox).join("\n"));
+  assert.ok(!fs.existsSync(path.join(sandbox.logs, "public-wifi-handler.generic-backoff")));
+  assert.doesNotMatch(fs.readFileSync(networksFile(sandbox), "utf8"), /router:5c:92:5e:e3:db:41/);
+
+  server.state.silentProbesUntil = 0;
+  const second = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(second.code, 0, second.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+});
+
+test("launcher tries the router's remembered portal, then the network name's", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  fs.mkdirSync(path.dirname(networksFile(sandbox)), { recursive: true });
+  fs.writeFileSync(
+    networksFile(sandbox),
+    `router:5c:92:5e:e3:db:41\thttp://127.0.0.1:9/portal\t1\nssid:cafe_Free_Wi-Fi\t${server.origin}/portal/click-through\t1\n`,
+  );
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /key=ssid:cafe_Free_Wi-Fi/);
+});
+
+test("launcher templates only whole query values, not a portal host that contains the client IP", async (t) => {
+  const sandbox = makeSandbox(t, {
+    ...WIFI_DEVICE,
+    ifconfig: `printf '\\tether fa:36:15:ad:c8:77\\n\\tinet 10.1.1.10 netmask 0xffffff00\\n'`,
+    open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }),
+  });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.redirectQuery = "?gw=10.1.1.100&ip=10.1.1.10";
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(fs.readFileSync(networksFile(sandbox), "utf8"), /\?gw=10\.1\.1\.100&ip=__CLIENT_IP__\t/);
+});
+
+test("launcher still reports success when the portal cannot be remembered", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  fs.mkdirSync(`${networksFile(sandbox)}.tmp`, { recursive: true });
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.ok(readCalls(sandbox).some((call) => call.includes("Wi-Fi Connected")), readCalls(sandbox).join("\n"));
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /Could not remember the portal/);
 });
