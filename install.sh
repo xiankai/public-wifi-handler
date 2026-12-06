@@ -88,6 +88,8 @@ app_info_plist() {
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSLocationUsageDescription</key><string>Public WiFi Handler reads the Wi-Fi network's name to recognise cafe and public Wi-Fi portals it has cleared before.</string>
+  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Public WiFi Handler reads the Wi-Fi network's name to recognise cafe and public Wi-Fi portals it has cleared before.</string>
 </dict>
 </plist>
 EOF
@@ -125,6 +127,9 @@ write_app_icon() {
 }
 
 build_app_bundle() {
+  if [[ -e "${APP_BUNDLE}" ]]; then
+    tccutil reset Accessibility "${SENDER_ID}" >/dev/null 2>&1 || true
+  fi
   rm -rf "${APP_BUNDLE}"
   mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
   app_info_plist > "${CONTENTS}/Info.plist"
@@ -154,23 +159,29 @@ if [[ ! -x "${APP_EXECUTABLE}" || "$(cat "${APP_STAMP_FILE}" 2>/dev/null)" != "$
 fi
 [[ -x "${LSREGISTER}" ]] && "${LSREGISTER}" -f "${APP_BUNDLE}" >/dev/null 2>&1 || true
 
-request_accessibility() {
+request_permissions() {
   file "${APP_EXECUTABLE}" | grep -q "Mach-O" || return 0
   local answer_file answer
   answer_file="$(mktemp -t public-wifi-handler-access.XXXXXX)"
+  echo "Public WiFi Handler needs two permissions. macOS may show two dialogs now:"
+  echo "  1. Location: click Allow. It is used only to read the Wi-Fi network's name."
+  echo "  2. Accessibility: click Open System Settings and turn on Public WiFi Handler."
   open -n -W -g --stdout "${answer_file}" "${APP_BUNDLE}" --args --request-access >/dev/null 2>&1 || true
-  repeat 30; do
+  repeat 1600; do
     [[ -s "${answer_file}" ]] && break
     sleep 0.1
   done
   answer="$(head -n 1 "${answer_file}")"
   rm -f "${answer_file}"
-  if [[ "${answer}" == "trusted" ]]; then
-    echo "Public WiFi Handler already has Accessibility permission."
-  else
-    echo "macOS is asking to let Public WiFi Handler use accessibility features, so it can read the portal address from Apple's Wi-Fi sign-in window."
-    echo "Click Open System Settings and turn on Public WiFi Handler. Nothing else is needed."
-  fi
+  case "${answer}" in
+    *location=authorized*) echo "Location: allowed." ;;
+    *location=denied*) echo "Location: denied. Network names stay hidden; turn on Public WiFi Handler under Privacy & Security > Location Services to change that." ;;
+    *) echo "Location: no answer yet (${answer:-none}). Rerun ./install.sh to ask again." ;;
+  esac
+  case "${answer}" in
+    *accessibility=trusted*) echo "Accessibility: allowed." ;;
+    *) echo "Accessibility: turn on Public WiFi Handler in the System Settings pane macOS just opened." ;;
+  esac
 }
 
 if command -v npm >/dev/null 2>&1; then
@@ -221,5 +232,5 @@ launchctl bootout "gui/$(id -u)" "${PLIST}" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$(id -u)" "${PLIST}"
 launchctl kickstart -k "gui/$(id -u)/${LABEL}"
 
-request_accessibility
+request_permissions
 cat "${HOME}/Library/Logs/public-wifi-handler.status" 2>/dev/null || true
