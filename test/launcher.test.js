@@ -33,29 +33,29 @@ function runLauncher(sandbox, server, extraEnv = {}) {
   const env = {
     HOME: process.env.HOME,
     USER: process.env.USER || "tester",
-    ANNOYING_WIFI_PATH_PREFIX: `${sandbox.bin}:${path.dirname(process.execPath)}`,
-    ANNOYING_WIFI_APP_DIR: ROOT,
-    ANNOYING_WIFI_CONFIG_FILE: path.join(sandbox.dir, "missing-config"),
-    ANNOYING_WIFI_LOG_DIR: sandbox.logs,
-    ANNOYING_WIFI_DATA_DIR: path.join(sandbox.dir, "data"),
-    ANNOYING_WIFI_CAPTIVE_CHECK_URL: server.captiveUrl,
-    ANNOYING_WIFI_GENERAL_CHECK_URL: `${server.origin}/example`,
-    ANNOYING_WIFI_GSTATIC_CHECK_URL: `${server.origin}/generate_204`,
-    ANNOYING_WIFI_SETTLE_MS: "200",
-    ANNOYING_WIFI_VERIFY_TIMEOUT_MS: "2000",
-    ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
-    ANNOYING_WIFI_INBOX_KEYCHAIN_SERVICE: "",
+    PUBLIC_WIFI_PATH_PREFIX: `${sandbox.bin}:${path.dirname(process.execPath)}`,
+    PUBLIC_WIFI_APP_DIR: ROOT,
+    PUBLIC_WIFI_CONFIG_FILE: path.join(sandbox.dir, "missing-config"),
+    PUBLIC_WIFI_LOG_DIR: sandbox.logs,
+    PUBLIC_WIFI_DATA_DIR: path.join(sandbox.dir, "data"),
+    PUBLIC_WIFI_CAPTIVE_CHECK_URL: server.captiveUrl,
+    PUBLIC_WIFI_GENERAL_CHECK_URL: `${server.origin}/example`,
+    PUBLIC_WIFI_GSTATIC_CHECK_URL: `${server.origin}/generate_204`,
+    PUBLIC_WIFI_SETTLE_MS: "200",
+    PUBLIC_WIFI_VERIFY_TIMEOUT_MS: "2000",
+    PUBLIC_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
+    PUBLIC_WIFI_INBOX_KEYCHAIN_SERVICE: "",
     ...extraEnv,
   };
   return new Promise((resolve) => {
-    execFile("/bin/zsh", [path.join(ROOT, "annoying-wifi")], { env, timeout: 90000 }, (error, stdout, stderr) => {
+    execFile("/bin/zsh", [path.join(ROOT, "public-wifi-handler")], { env, timeout: 90000 }, (error, stdout, stderr) => {
       resolve({ code: error ? error.code : 0, stdout, stderr });
     });
   });
 }
 
 function readStatus(sandbox) {
-  const text = fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.status"), "utf8");
+  const text = fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.status"), "utf8");
   return Object.fromEntries(
     text
       .trim()
@@ -69,7 +69,7 @@ function readCalls(sandbox) {
 }
 
 function captureRuns(sandbox) {
-  const dir = path.join(sandbox.logs, "annoying-wifi-captures");
+  const dir = path.join(sandbox.logs, "public-wifi-handler-captures");
   return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
 }
 
@@ -119,7 +119,7 @@ test("launcher stops on a payment portal, keeps the capture, and backs off", asy
 
   const runs = captureRuns(sandbox);
   assert.equal(runs.length, 1);
-  const runDir = path.join(sandbox.logs, "annoying-wifi-captures", runs[0]);
+  const runDir = path.join(sandbox.logs, "public-wifi-handler-captures", runs[0]);
   assert.match(status.detail, new RegExp(`capture=${runDir}`));
   assert.equal(JSON.parse(fs.readFileSync(path.join(runDir, "result.json"), "utf8")).blocker, "payment");
 
@@ -150,7 +150,7 @@ test("launcher mints one spare inbox alias while online, then leaves it be", asy
   const server = await startPortalServer("click-through");
   t.after(() => server.close());
   server.state.online = true;
-  const inbox = { ANNOYING_WIFI_INBOX_URL: `${server.origin}/inbox`, ANNOYING_WIFI_INBOX_TOKEN: "test-token" };
+  const inbox = { PUBLIC_WIFI_INBOX_URL: `${server.origin}/inbox`, PUBLIC_WIFI_INBOX_TOKEN: "test-token" };
 
   const first = await runLauncher(sandbox, server, inbox);
   assert.equal(first.code, 0, first.stderr);
@@ -159,7 +159,7 @@ test("launcher mints one spare inbox alias while online, then leaves it be", asy
   const aliases = JSON.parse(fs.readFileSync(path.join(sandbox.dir, "data", "aliases.json"), "utf8"));
   assert.equal(aliases.spare.alias, "a1");
 
-  await runLauncher(sandbox, server, { ...inbox, ANNOYING_WIFI_INBOX_TOP_UP_SECONDS: "0" });
+  await runLauncher(sandbox, server, { ...inbox, PUBLIC_WIFI_INBOX_TOP_UP_SECONDS: "0" });
   assert.equal(server.state.inbox.creates, 1);
 });
 
@@ -169,13 +169,13 @@ test("launcher without an inbox token never calls the inbox", async (t) => {
   t.after(() => server.close());
   server.state.online = true;
 
-  await runLauncher(sandbox, server, { ANNOYING_WIFI_INBOX_URL: `${server.origin}/inbox` });
+  await runLauncher(sandbox, server, { PUBLIC_WIFI_INBOX_URL: `${server.origin}/inbox` });
   assert.equal(server.state.inbox.creates, 0);
   assert.ok(!fs.existsSync(path.join(sandbox.dir, "data", "aliases.json")));
 });
 
 const WINDOW_OPEN = { pgrep: "exit 0" };
-const QUICK_RETRY = { ANNOYING_WIFI_PROBE_RETRY_SECONDS: "3", ANNOYING_WIFI_PROBE_RETRY_INTERVAL: "1" };
+const QUICK_RETRY = { PUBLIC_WIFI_PROBE_RETRY_SECONDS: "3", PUBLIC_WIFI_PROBE_RETRY_INTERVAL: "1" };
 
 test("launcher retries silent probes while the sign-in window is open, then clears the portal", async (t) => {
   const sandbox = makeSandbox(t, WINDOW_OPEN);
@@ -201,7 +201,7 @@ test("launcher reads the portal address from the sign-in window when probes stay
   assert.equal(readStatus(sandbox).result, "browser_accept_success");
   assert.equal(server.state.online, true);
   assert.equal(readCalls(sandbox).filter((call) => /^osascript /.test(call)).length, 1);
-  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.log"), "utf8"), /Read the portal address from the sign-in window/);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /Read the portal address from the sign-in window/);
 });
 
 test("launcher leaves an unreadable sign-in window to the owner without blind clicks", async (t) => {
@@ -220,7 +220,7 @@ test("launcher leaves an unreadable sign-in window to the owner without blind cl
   const calls = readCalls(sandbox);
   assert.equal(calls.filter((call) => /^osascript /.test(call)).length, 1);
   assert.ok(calls.some((call) => call.includes("Wi-Fi needs a hand") && call.includes("sign-in window")), calls.join("\n"));
-  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.log"), "utf8"), /without Accessibility permission/);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /without Accessibility permission/);
 
   const second = await runLauncher(sandbox, server, QUICK_RETRY);
   assert.equal(second.code, 0, second.stderr);
@@ -229,11 +229,11 @@ test("launcher leaves an unreadable sign-in window to the owner without blind cl
 });
 
 function fakeAccessApp(sandbox) {
-  const app = path.join(sandbox.dir, "Annoying WiFi.app");
-  const executable = path.join(app, "Contents", "MacOS", "annoying-wifi-notifier");
+  const app = path.join(sandbox.dir, "Public WiFi Handler.app");
+  const executable = path.join(app, "Contents", "MacOS", "PublicWiFiHandler");
   fs.mkdirSync(path.dirname(executable), { recursive: true });
   fs.writeFileSync(executable, Buffer.from([0xcf, 0xfa, 0xed, 0xfe]), { mode: 0o755 });
-  return { ANNOYING_WIFI_ACCESS_APP: app };
+  return { PUBLIC_WIFI_ACCESS_APP: app };
 }
 
 function accessHelperStub(answers) {
@@ -253,7 +253,7 @@ function pgrepOpensAfter(sandbox, failures) {
   return `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${counter}"; [ "$n" -gt ${failures} ]`;
 }
 
-test("launcher reads the window address through the Annoying WiFi helper when it is trusted", async (t) => {
+test("launcher reads the window address through the Public WiFi Handler helper when it is trusted", async (t) => {
   const server = await startPortalServer("click-through");
   t.after(() => server.close());
   const sandbox = makeSandbox(t, { ...WINDOW_OPEN, open: accessHelperStub({ "--portal-url": `${server.origin}/portal/click-through` }) });
@@ -279,11 +279,11 @@ test("launcher asks for Accessibility once when the helper is not trusted", asyn
   assert.equal(readStatus(sandbox).result, "portal_window_needs_accessibility");
   const calls = readCalls(sandbox);
   assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
-  assert.ok(calls.some((call) => call.includes("Turn on Annoying WiFi in Accessibility")), calls.join("\n"));
-  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.click-url"), "utf8"), /Privacy_Accessibility/);
+  assert.ok(calls.some((call) => call.includes("Turn on Public WiFi Handler in Accessibility")), calls.join("\n"));
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.click-url"), "utf8"), /Privacy_Accessibility/);
 
   await runLauncher(sandbox, server, env);
-  assert.equal(readCalls(sandbox).filter((call) => call.includes("Turn on Annoying WiFi")).length, 1);
+  assert.equal(readCalls(sandbox).filter((call) => call.includes("Turn on Public WiFi Handler")).length, 1);
 });
 
 test("launcher takes another look when the sign-in window opens after the probes gave up", async (t) => {
@@ -296,5 +296,5 @@ test("launcher takes another look when the sign-in window opens after the probes
   const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readStatus(sandbox).result, "browser_accept_success");
-  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.log"), "utf8"), /Taking another look/);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /Taking another look/);
 });

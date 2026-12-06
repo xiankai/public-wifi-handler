@@ -1,38 +1,38 @@
 #!/bin/zsh
 set -euo pipefail
 
-PATH="${ANNOYING_WIFI_PATH_PREFIX:+${ANNOYING_WIFI_PATH_PREFIX}:}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-APP_DIR="${ANNOYING_WIFI_APP_DIR:-${HOME}/.local/share/annoying-wifi}"
-CONFIG_FILE="${ANNOYING_WIFI_CONFIG_FILE:-${HOME}/.config/annoying-wifi/config}"
-LOG_DIR="${ANNOYING_WIFI_LOG_DIR:-${HOME}/Library/Logs}"
-LOG_FILE="${LOG_DIR}/annoying-wifi.log"
-STATUS_FILE="${LOG_DIR}/annoying-wifi.status"
-LAST_PORTAL_FILE="${LOG_DIR}/annoying-wifi.last-url"
-LAST_REFRESH_FILE="${LOG_DIR}/annoying-wifi.last-refresh"
-LAST_BROWSER_RESULT_FILE="${LOG_DIR}/annoying-wifi.last-browser-result.json"
-BROWSER_CAPTURE_DIR="${LOG_DIR}/annoying-wifi-captures"
-GENERIC_BACKOFF_FILE="${LOG_DIR}/annoying-wifi.generic-backoff"
-DATA_DIR="${ANNOYING_WIFI_DATA_DIR:-${HOME}/Library/Application Support/annoying-wifi}"
+PATH="${PUBLIC_WIFI_PATH_PREFIX:+${PUBLIC_WIFI_PATH_PREFIX}:}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+APP_DIR="${PUBLIC_WIFI_APP_DIR:-${HOME}/.local/share/public-wifi-handler}"
+CONFIG_FILE="${PUBLIC_WIFI_CONFIG_FILE:-${HOME}/.config/public-wifi-handler/config}"
+LOG_DIR="${PUBLIC_WIFI_LOG_DIR:-${HOME}/Library/Logs}"
+LOG_FILE="${LOG_DIR}/public-wifi-handler.log"
+STATUS_FILE="${LOG_DIR}/public-wifi-handler.status"
+LAST_PORTAL_FILE="${LOG_DIR}/public-wifi-handler.last-url"
+LAST_REFRESH_FILE="${LOG_DIR}/public-wifi-handler.last-refresh"
+LAST_BROWSER_RESULT_FILE="${LOG_DIR}/public-wifi-handler.last-browser-result.json"
+BROWSER_CAPTURE_DIR="${LOG_DIR}/public-wifi-handler-captures"
+GENERIC_BACKOFF_FILE="${LOG_DIR}/public-wifi-handler.generic-backoff"
+DATA_DIR="${PUBLIC_WIFI_DATA_DIR:-${HOME}/Library/Application Support/public-wifi-handler}"
 RECIPE_DIR="${DATA_DIR}/recipes"
 ALIAS_FILE="${DATA_DIR}/aliases.json"
-LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/annoying-wifi.last-inbox-top-up"
-INBOX_TOP_UP_SECONDS="${ANNOYING_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
-GENERIC_BACKOFF_SECONDS="${ANNOYING_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
+LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/public-wifi-handler.last-inbox-top-up"
+INBOX_TOP_UP_SECONDS="${PUBLIC_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
+GENERIC_BACKOFF_SECONDS="${PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
 CAPTURE_KEEP_COUNT=30
 TARGET_SSIDS=("DOUTOR_FREE_Wi-Fi" "at_STARBUCKS_Wi2" "Wi2_Free" "Wi2free" "Wi2" "tullys_Wi-Fi")
 TARGET_HOSTS=("service.wi2.ne.jp" "10[.]1[.]1[.]100")
-CAPTIVE_CHECK_URL="${ANNOYING_WIFI_CAPTIVE_CHECK_URL:-http://captive.apple.com/hotspot-detect.html}"
-GENERAL_CHECK_URL="${ANNOYING_WIFI_GENERAL_CHECK_URL:-http://example.com/}"
-GSTATIC_CHECK_URL="${ANNOYING_WIFI_GSTATIC_CHECK_URL:-http://connectivitycheck.gstatic.com/generate_204}"
+CAPTIVE_CHECK_URL="${PUBLIC_WIFI_CAPTIVE_CHECK_URL:-http://captive.apple.com/hotspot-detect.html}"
+GENERAL_CHECK_URL="${PUBLIC_WIFI_GENERAL_CHECK_URL:-http://example.com/}"
+GSTATIC_CHECK_URL="${PUBLIC_WIFI_GSTATIC_CHECK_URL:-http://connectivitycheck.gstatic.com/generate_204}"
 CAPTIVE_PROBE_URLS=("${CAPTIVE_CHECK_URL}" "${GENERAL_CHECK_URL}" "${GSTATIC_CHECK_URL}")
-PROBE_RETRY_SECONDS="${ANNOYING_WIFI_PROBE_RETRY_SECONDS:-45}"
-PROBE_RETRY_INTERVAL="${ANNOYING_WIFI_PROBE_RETRY_INTERVAL:-5}"
-ACCESS_APP="${ANNOYING_WIFI_ACCESS_APP:-${APP_DIR}/Annoying WiFi.app}"
-ACCESS_HELPER="${ACCESS_APP}/Contents/MacOS/annoying-wifi-notifier"
+PROBE_RETRY_SECONDS="${PUBLIC_WIFI_PROBE_RETRY_SECONDS:-45}"
+PROBE_RETRY_INTERVAL="${PUBLIC_WIFI_PROBE_RETRY_INTERVAL:-5}"
+ACCESS_APP="${PUBLIC_WIFI_ACCESS_APP:-${APP_DIR}/Public WiFi Handler.app}"
+ACCESS_HELPER="${ACCESS_APP}/Contents/MacOS/PublicWiFiHandler"
 ACCESSIBILITY_SETTINGS_URL="x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 WINDOW_LOOK_DONE=0
 DEFAULT_USEN_LOCAL_PORTAL="http://10.1.1.100:41873/captive/?url=captive.apple.com/hotspot-detect.html"
-BROWSER_ACCEPT_HELPER="${APP_DIR}/annoying-wifi-browser-accept.js"
+BROWSER_ACCEPT_HELPER="${APP_DIR}/public-wifi-handler-browser-accept.js"
 PORTAL_DETECTED=0
 PORTAL_LOCATION=""
 DIRECT_ACCEPTED=0
@@ -40,9 +40,9 @@ REFRESHED_SAVED_LOGIN=0
 GENERIC_PORTAL=0
 STOP_AFTER_PORTAL=0
 BROWSER_RESULT="not_attempted"
-NOTIFY_GROUP="annoying-wifi-notifier"
-NOTIFY_SENDER="com.${USER:-$(id -un)}.annoyingwifi"
-CLICK_URL_FILE="${LOG_DIR}/annoying-wifi.click-url"
+NOTIFY_GROUP="PublicWiFiHandler"
+NOTIFY_SENDER="com.${USER:-$(id -un)}.publicwifihandler"
+CLICK_URL_FILE="${LOG_DIR}/public-wifi-handler.click-url"
 
 timestamp() {
   date "+%Y-%m-%d %H:%M:%S"
@@ -118,7 +118,7 @@ notify() {
 
 captive_check_success() {
   local body
-  body="$(mktemp -t annoying-wifi-success.XXXXXX)"
+  body="$(mktemp -t public-wifi-handler-success.XXXXXX)"
   if curl --silent --show-error --connect-timeout 3 --max-time 8 \
     --output "${body}" \
     "${CAPTIVE_CHECK_URL}" >/dev/null 2>&1 \
@@ -139,8 +139,8 @@ internet_probe_success() {
   local expected="$2"
   local headers body http_status
 
-  headers="$(mktemp -t annoying-wifi-internet-headers.XXXXXX)"
-  body="$(mktemp -t annoying-wifi-internet-body.XXXXXX)"
+  headers="$(mktemp -t public-wifi-handler-internet-headers.XXXXXX)"
+  body="$(mktemp -t public-wifi-handler-internet-body.XXXXXX)"
   if ! curl --silent --show-error --connect-timeout 3 --max-time 8 \
     --dump-header "${headers}" \
     --output "${body}" \
@@ -304,14 +304,14 @@ usen_direct_accept() {
   stamac="$(print -r -- "${location}" | sed -n 's/.*[?&]stamac=\([^&]*\).*/\1/p')"
   [[ -n "${stamac}" ]] || stamac="00:00:00:00:00:00"
 
-  birth_year="${ANNOYING_WIFI_BIRTH_YEAR:-1990}"
+  birth_year="${PUBLIC_WIFI_BIRTH_YEAR:-1990}"
   if [[ ! "${birth_year}" =~ '^[0-9]{4}$' ]]; then
     birth_year="1990"
   fi
-  gender_value="$(normalize_usen_gender "${ANNOYING_WIFI_GENDER:-Male}")"
+  gender_value="$(normalize_usen_gender "${PUBLIC_WIFI_GENDER:-Male}")"
 
   payload="{\"gender\":\"$(json_escape "${gender_value}")\",\"birth\":\"$(json_escape "${birth_year}")\",\"macaddr\":\"$(json_escape "${stamac}")\",\"lang\":\"en\"}"
-  response_file="$(mktemp -t annoying-wifi-usen-api.XXXXXX)"
+  response_file="$(mktemp -t public-wifi-handler-usen-api.XXXXXX)"
 
   http_code="$(curl --silent --show-error --connect-timeout 3 --max-time 10 \
     --output "${response_file}" \
@@ -402,7 +402,7 @@ access_helper_installed() {
 
 run_access_helper() {
   local answer_file
-  answer_file="$(mktemp -t annoying-wifi-access.XXXXXX)"
+  answer_file="$(mktemp -t public-wifi-handler-access.XXXXXX)"
   open -n -W -g --stdout "${answer_file}" "${ACCESS_APP}" --args "$@" >/dev/null 2>&1 || true
   repeat 30; do
     [[ -s "${answer_file}" ]] && break
@@ -433,7 +433,7 @@ portal_window_url_from_helper() {
       return 0
       ;;
     not_trusted)
-      log "Annoying WiFi needs Accessibility permission to read the sign-in window's address. ssid=${SSID:-unknown}"
+      log "Public WiFi Handler needs Accessibility permission to read the sign-in window's address. ssid=${SSID:-unknown}"
       ;;
     *)
       log "Could not read the sign-in window's address. ssid=${SSID:-unknown} answer=${answer:-none}"
@@ -566,8 +566,8 @@ generic_portal_failed() {
 
 open_portal_if_needed() {
   local response_headers response_body location pattern response_matches_target response_available saved_location capture_run_dir window_location
-  response_headers="$(mktemp -t annoying-wifi-headers.XXXXXX)"
-  response_body="$(mktemp -t annoying-wifi-body.XXXXXX)"
+  response_headers="$(mktemp -t public-wifi-handler-headers.XXXXXX)"
+  response_body="$(mktemp -t public-wifi-handler-body.XXXXXX)"
   pattern="$(target_regex)"
   location=""
   response_available=0
@@ -647,7 +647,7 @@ open_portal_if_needed() {
 
   if [[ -x "${BROWSER_ACCEPT_HELPER}" ]] && command -v node >/dev/null 2>&1; then
     capture_run_dir="$(new_capture_dir)"
-    if browser_output="$(ANNOYING_WIFI_CAPTURE_DIR="${capture_run_dir}" ANNOYING_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" ANNOYING_WIFI_RECIPE_DIR="${RECIPE_DIR}" ANNOYING_WIFI_NOTIFY_SENDER="${NOTIFY_SENDER}" ANNOYING_WIFI_CLICK_URL_FILE="${CLICK_URL_FILE}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
+    if browser_output="$(PUBLIC_WIFI_CAPTURE_DIR="${capture_run_dir}" PUBLIC_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" PUBLIC_WIFI_RECIPE_DIR="${RECIPE_DIR}" PUBLIC_WIFI_NOTIFY_SENDER="${NOTIFY_SENDER}" PUBLIC_WIFI_CLICK_URL_FILE="${CLICK_URL_FILE}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
       BROWSER_RESULT="clicked"
       print -r -- "${browser_output}" > "${LAST_BROWSER_RESULT_FILE}"
       sleep 3
@@ -688,9 +688,9 @@ open_portal_if_needed() {
   fi
 
   if [[ "${BROWSER_RESULT}" != "network_error" ]] && curl -L --silent --show-error --connect-timeout 3 --max-time 15 \
-    --cookie-jar /tmp/annoying-wifi-cookies.txt \
-    --cookie /tmp/annoying-wifi-cookies.txt \
-    --output /tmp/annoying-wifi-direct-login.html \
+    --cookie-jar /tmp/public-wifi-handler-cookies.txt \
+    --cookie /tmp/public-wifi-handler-cookies.txt \
+    --output /tmp/public-wifi-handler-direct-login.html \
     "${location}" >/dev/null 2>&1; then
     sleep 3
     if online_check_success; then
@@ -731,9 +731,9 @@ refresh_saved_login_if_due() {
   [[ "${age}" -ge 1500 ]] || return 0
 
   if curl -L --silent --show-error --connect-timeout 3 --max-time 12 \
-    --cookie-jar /tmp/annoying-wifi-cookies.txt \
-    --cookie /tmp/annoying-wifi-cookies.txt \
-    --output /tmp/annoying-wifi-refresh.html \
+    --cookie-jar /tmp/public-wifi-handler-cookies.txt \
+    --cookie /tmp/public-wifi-handler-cookies.txt \
+    --output /tmp/public-wifi-handler-refresh.html \
     "${location}" >/dev/null 2>&1; then
     print -r -- "${now}" > "${LAST_REFRESH_FILE}"
     REFRESHED_SAVED_LOGIN=1
@@ -753,7 +753,7 @@ top_up_inbox_alias_if_due() {
   [[ $((now - last_top_up)) -ge "${INBOX_TOP_UP_SECONDS}" ]] || return 0
   print -r -- "${now}" > "${LAST_INBOX_TOP_UP_FILE}"
 
-  if output="$(ANNOYING_WIFI_ALIAS_FILE="${ALIAS_FILE}" node "${BROWSER_ACCEPT_HELPER}" --top-up-inbox 2>&1)"; then
+  if output="$(PUBLIC_WIFI_ALIAS_FILE="${ALIAS_FILE}" node "${BROWSER_ACCEPT_HELPER}" --top-up-inbox 2>&1)"; then
     [[ "${output}" == *'"minted"'* ]] && log "Minted a spare inbox alias for the next email-signup portal."
   else
     log "Could not mint a spare inbox alias. output=${output}"
@@ -764,9 +764,9 @@ top_up_inbox_alias_if_due() {
 SSID="$(current_ssid || true)"
 WIFI_IP="$(current_wifi_ip || true)"
 load_config
-ANNOYING_WIFI_BIRTH_YEAR="${ANNOYING_WIFI_BIRTH_YEAR:-1990}"
-ANNOYING_WIFI_GENDER="${ANNOYING_WIFI_GENDER:-Male}"
-export ANNOYING_WIFI_BIRTH_YEAR ANNOYING_WIFI_GENDER
+PUBLIC_WIFI_BIRTH_YEAR="${PUBLIC_WIFI_BIRTH_YEAR:-1990}"
+PUBLIC_WIFI_GENDER="${PUBLIC_WIFI_GENDER:-Male}"
+export PUBLIC_WIFI_BIRTH_YEAR PUBLIC_WIFI_GENDER
 
 if online_check_success; then
   refresh_saved_login_if_due || true
@@ -820,22 +820,22 @@ leave_window_to_owner() {
 if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
   if access_helper_lacks_permission; then
     leave_window_to_owner "portal_window_needs_accessibility" \
-      "Turn on Annoying WiFi in Accessibility so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"
+      "Turn on Public WiFi Handler in Accessibility so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"
   fi
   leave_window_to_owner "portal_window_unidentified" "Couldn't read this portal. Finish it in Apple's sign-in window."
 fi
 
-export ANNOYING_WIFI_PORTAL_DETECTED="${PORTAL_DETECTED}"
-export ANNOYING_WIFI_BROWSER_RESULT="${BROWSER_RESULT}"
-export ANNOYING_WIFI_PORTAL_LOCATION="${PORTAL_LOCATION}"
+export PUBLIC_WIFI_PORTAL_DETECTED="${PORTAL_DETECTED}"
+export PUBLIC_WIFI_BROWSER_RESULT="${BROWSER_RESULT}"
+export PUBLIC_WIFI_PORTAL_LOCATION="${PORTAL_LOCATION}"
 if ! RESULT="$(osascript 2>&1 <<'APPLESCRIPT'
 set clicked to false
 set matched to false
-set portalWasDetected to ((system attribute "ANNOYING_WIFI_PORTAL_DETECTED") is "1")
-set portalLocation to (system attribute "ANNOYING_WIFI_PORTAL_LOCATION")
-set browserResult to (system attribute "ANNOYING_WIFI_BROWSER_RESULT")
-set birthYear to (system attribute "ANNOYING_WIFI_BIRTH_YEAR")
-set genderValue to (system attribute "ANNOYING_WIFI_GENDER")
+set portalWasDetected to ((system attribute "PUBLIC_WIFI_PORTAL_DETECTED") is "1")
+set portalLocation to (system attribute "PUBLIC_WIFI_PORTAL_LOCATION")
+set browserResult to (system attribute "PUBLIC_WIFI_BROWSER_RESULT")
+set birthYear to (system attribute "PUBLIC_WIFI_BIRTH_YEAR")
+set genderValue to (system attribute "PUBLIC_WIFI_GENDER")
 if birthYear is missing value or birthYear is "" then set birthYear to "1990"
 if genderValue is missing value or genderValue is "" then set genderValue to "Male"
 set usenNativeFlow to false

@@ -15,7 +15,7 @@ if (!url) {
 
 if (url === "--top-up-inbox") {
   const { readInboxOptions, topUpSpare } = require("./lib/inbox");
-  finish(topUpSpare(readInboxOptions(process.env, process.env.ANNOYING_WIFI_RECIPE_DIR || "")), ({ state }) => {
+  finish(topUpSpare(readInboxOptions(process.env, process.env.PUBLIC_WIFI_RECIPE_DIR || "")), ({ state }) => {
     console.log(JSON.stringify({ inbox: state }));
     process.exit(0);
   });

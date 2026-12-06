@@ -78,9 +78,9 @@ async function portalWithRecipes(t, scenario) {
     server.state.submissions = [];
     const captureDir = tempDir(t, "capture-");
     const result = await runHelper(server.captiveUrl, {
-      ANNOYING_WIFI_CAPTURE_DIR: captureDir,
-      ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
-      ANNOYING_WIFI_RECIPE_DIR: recipeDir,
+      PUBLIC_WIFI_CAPTURE_DIR: captureDir,
+      PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
+      PUBLIC_WIFI_RECIPE_DIR: recipeDir,
       ...env,
     });
     return { ...result, captures: fs.readdirSync(captureDir).sort() };
@@ -132,11 +132,11 @@ test("a two-step portal replays across both pages", async (t) => {
 
 test("replay fills identity fields from the current profile", async (t) => {
   const portal = await portalWithRecipes(t, "demographics-ja");
-  const first = await portal.run({ ANNOYING_WIFI_BIRTH_YEAR: "1990", ANNOYING_WIFI_GENDER: "Male" });
+  const first = await portal.run({ PUBLIC_WIFI_BIRTH_YEAR: "1990", PUBLIC_WIFI_GENDER: "Male" });
   assert.equal(first.result.recipe, "recorded");
   assert.deepEqual(portal.server.state.submissions, [{ birth: "1990", gender: "m", agree: "1" }]);
 
-  const second = await portal.run({ ANNOYING_WIFI_BIRTH_YEAR: "1995", ANNOYING_WIFI_GENDER: "Female" });
+  const second = await portal.run({ PUBLIC_WIFI_BIRTH_YEAR: "1995", PUBLIC_WIFI_GENDER: "Female" });
   assert.equal(second.code, 0, second.stdout + second.stderr);
   assert.equal(second.result.recipe, "replayed");
   assert.deepEqual(portal.server.state.submissions, [{ birth: "1995", gender: "f", agree: "1" }]);
@@ -152,7 +152,7 @@ test("a broken recipe falls back to the generic clicker and is re-recorded", asy
   };
   fs.writeFileSync(path.join(portal.recipeDir, `${first.result.fingerprint}.json`), JSON.stringify(broken));
 
-  const second = await portal.run({ ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "1000" });
+  const second = await portal.run({ PUBLIC_WIFI_FIRST_ACTION_TIMEOUT_MS: "1000" });
   assert.equal(second.code, 0, second.stdout + second.stderr);
   assert.equal(second.result.result, "cleared");
   assert.equal(second.result.recipe, "rerecorded");
@@ -167,7 +167,7 @@ test("a broken recipe falls back to the generic clicker and is re-recorded", asy
 
 test("a portal that adds a select after its button keeps one fingerprint across visits", async (t) => {
   const portal = await portalWithRecipes(t, "delayed-select");
-  const env = { ANNOYING_WIFI_BIRTH_YEAR: "1990" };
+  const env = { PUBLIC_WIFI_BIRTH_YEAR: "1990" };
   const first = await portal.run(env);
   assert.equal(first.code, 0, first.stdout + first.stderr);
   assert.equal(first.result.recipe, "recorded");

@@ -1,5 +1,5 @@
 {
-  "name": "annoying-wifi",
+  "name": "public-wifi-handler",
   "version": "1.0.0",
   "private": true,
   "description": "macOS LaunchAgent that gets through captive portals: tuned flows for Wi2/USEN, a generic clicker for the rest.",

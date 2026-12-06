@@ -1,13 +1,14 @@
 import { CopyAgentPrompt } from "./CopyAgentPrompt";
 
-const REPO_URL = "https://github.com/chen-rn/annoying-wifi";
+const REPO_URL = "https://github.com/xiankai-github/captive-portal-autologin";
+const UPSTREAM_URL = "https://github.com/chen-rn/annoying-wifi";
 
 export default function Home() {
   return (
     <main className="page page-spec theme-divided">
       <article className="paper">
         <header className="paper-head">
-          <h1>annoying-wifi</h1>
+          <h1>public-wifi-handler</h1>
           <span className="paper-meta">
             macOS ·{" "}
             <a
@@ -16,7 +17,16 @@ export default function Home() {
               target="_blank"
               rel="noreferrer"
             >
-              github
+              source
+            </a>{" "}
+            · forked from{" "}
+            <a
+              className="inline-link"
+              href={UPSTREAM_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              annoying-wifi
             </a>
           </span>
         </header>

@@ -1,8 +1,8 @@
 {
-  "name": "annoying-wifi-web",
+  "name": "public-wifi-handler-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Landing page for annoying-wifi.",
+  "description": "Landing page for public-wifi-handler.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

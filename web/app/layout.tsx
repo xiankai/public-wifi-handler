@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Annoying WiFi",
+  title: "Public WiFi Handler",
   description:
     "macOS background script that re-accepts cafe Wi-Fi captive portals so your laptop just stays connected.",
 };
