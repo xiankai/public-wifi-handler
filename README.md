@@ -19,6 +19,8 @@ A captive portal without Wi2/USEN markers goes to the same headless helper as a 
 
 It stops without submitting anything when the page asks for card details, a password, a phone number or SMS code, or an email address (unless the agent inbox below is set up), and tells you why in the "Wi-Fi needs a hand" notification. These portals never get the native popup's blind clicks. After a failure it leaves that portal host alone for 10 minutes so the 30-second loop does not keep relaunching Chromium.
 
+Sometimes macOS opens its own Wi-Fi sign-in window while the launcher's probes get no answer at all, usually because the network is still coming up. The launcher then retries the probes for up to 45 seconds (`ANNOYING_WIFI_PROBE_RETRY_SECONDS`). If they stay silent, it reads the page address out of the sign-in window and hands that to the headless helper. Reading the window needs Accessibility permission for the launcher; without it, or when the window shows no address, the launcher leaves the window to you with a single "Finish it in Apple's sign-in window" notification and never clicks into it blind.
+
 Every failed browser attempt keeps a capture folder under `~/Library/Logs/annoying-wifi-captures/<time>-<pid>/` with numbered HTML and PNG pairs (`01-initial`, `NN-before-click-N`, `NN-final`) and `result.json` with the outcome and the actions taken. Successful runs delete theirs, and only the newest 30 are kept.
 
 ## Recipes

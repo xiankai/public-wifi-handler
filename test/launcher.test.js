@@ -15,7 +15,7 @@ const STUBS = {
   pgrep: "exit 1",
 };
 
-function makeSandbox(t) {
+function makeSandbox(t, stubs = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-test-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
@@ -23,7 +23,7 @@ function makeSandbox(t) {
   fs.mkdirSync(bin);
   fs.mkdirSync(logs);
   const calls = path.join(dir, "calls.log");
-  for (const [name, body] of Object.entries(STUBS)) {
+  for (const [name, body] of Object.entries({ ...STUBS, ...stubs })) {
     fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nprintf '%s\\n' "${name} $*" >> "${calls}"\n${body}\n`, { mode: 0o755 });
   }
   return { dir, bin, logs, calls };
@@ -172,4 +172,58 @@ test("launcher without an inbox token never calls the inbox", async (t) => {
   await runLauncher(sandbox, server, { ANNOYING_WIFI_INBOX_URL: `${server.origin}/inbox` });
   assert.equal(server.state.inbox.creates, 0);
   assert.ok(!fs.existsSync(path.join(sandbox.dir, "data", "aliases.json")));
+});
+
+const WINDOW_OPEN = { pgrep: "exit 0" };
+const QUICK_RETRY = { ANNOYING_WIFI_PROBE_RETRY_SECONDS: "3", ANNOYING_WIFI_PROBE_RETRY_INTERVAL: "1" };
+
+test("launcher retries silent probes while the sign-in window is open, then clears the portal", async (t) => {
+  const sandbox = makeSandbox(t, WINDOW_OPEN);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Date.now() + 1500;
+
+  const run = await runLauncher(sandbox, server, QUICK_RETRY);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.equal(server.state.online, true);
+  assert.ok(!readCalls(sandbox).some((call) => /^osascript /.test(call)), readCalls(sandbox).join("\n"));
+});
+
+test("launcher reads the portal address from the sign-in window when probes stay silent", async (t) => {
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  const sandbox = makeSandbox(t, { ...WINDOW_OPEN, osascript: `echo "${server.origin}/portal/click-through"` });
+  server.state.silentProbesUntil = Infinity;
+
+  const run = await runLauncher(sandbox, server, QUICK_RETRY);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.equal(server.state.online, true);
+  assert.equal(readCalls(sandbox).filter((call) => /^osascript /.test(call)).length, 1);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.log"), "utf8"), /Read the portal address from the sign-in window/);
+});
+
+test("launcher leaves an unreadable sign-in window to the owner without blind clicks", async (t) => {
+  const sandbox = makeSandbox(t, {
+    ...WINDOW_OPEN,
+    osascript: `echo "execution error: System Events got an error: osascript is not allowed assistive access. (-25211)" >&2; exit 1`,
+  });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+
+  const first = await runLauncher(sandbox, server, QUICK_RETRY);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(readStatus(sandbox).result, "portal_window_unidentified");
+  assert.equal(server.state.online, false);
+  const calls = readCalls(sandbox);
+  assert.equal(calls.filter((call) => /^osascript /.test(call)).length, 1);
+  assert.ok(calls.some((call) => call.includes("Wi-Fi needs a hand") && call.includes("sign-in window")), calls.join("\n"));
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.log"), "utf8"), /without Accessibility permission/);
+
+  const second = await runLauncher(sandbox, server, QUICK_RETRY);
+  assert.equal(second.code, 0, second.stderr);
+  assert.equal(readStatus(sandbox).result, "portal_window_unidentified");
+  assert.equal(readCalls(sandbox).filter((call) => call.includes("Wi-Fi needs a hand")).length, 1);
 });

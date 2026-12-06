@@ -34,7 +34,10 @@ export default function Home() {
             the right buttons with headless Chromium or the local portal API.
             Any other portal gets a generic clicker that accepts the terms and
             presses connect, stops if it asks for payment, a phone number, a
-            password or an email, and saves the page whenever it fails. If the
+            password or an email, and saves the page whenever it fails. When
+            the network is silent but Apple&apos;s sign-in window is open, it
+            retries, then reads the page address from that window (with
+            Accessibility permission) instead of clicking it blind. If the
             clicker gets stuck and you have set up a local model, a small
             on-device LLM reads the page and picks the next click, limited to the
             same rules. It never tries to beat a CAPTCHA: when a portal shows a

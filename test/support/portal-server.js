@@ -31,6 +31,7 @@ async function startPortalServer(scenario) {
     mailCodes: [],
     confirmed: 0,
     deliverMail: true,
+    silentProbesUntil: 0,
   };
 
   function deliverMail(address) {
@@ -74,6 +75,7 @@ async function startPortalServer(scenario) {
     state.requests.push(`${request.method} ${url.pathname}`);
 
     if (url.pathname === "/hotspot-detect.html" || url.pathname === "/generate_204" || url.pathname === "/example") {
+      if (!state.online && Date.now() < state.silentProbesUntil) return request.socket.destroy();
       if (state.online) {
         if (url.pathname === "/generate_204") return response.writeHead(204).end();
         const body = url.pathname === "/example" ? "<h1>Example Domain</h1>" : SUCCESS_PAGE;
