@@ -17,6 +17,7 @@ RECIPE_DIR="${DATA_DIR}/recipes"
 ALIAS_FILE="${DATA_DIR}/aliases.json"
 LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/public-wifi-handler.last-inbox-top-up"
 SSID_CACHE_FILE="${LOG_DIR}/public-wifi-handler.ssid-cache"
+SSID_CACHE_SECONDS="${PUBLIC_WIFI_SSID_CACHE_SECONDS:-600}"
 INBOX_TOP_UP_SECONDS="${PUBLIC_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
 GENERIC_BACKOFF_SECONDS="${PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
 CAPTURE_KEEP_COUNT=30
@@ -223,7 +224,8 @@ ssid_from_helper() {
 cached_ssid_for_router() {
   local router="$1"
   [[ -n "${router}" && -f "${SSID_CACHE_FILE}" ]] || return 1
-  awk -F '\t' -v router="${router}" '$1 == router { print $2; found = 1; exit } END { exit !found }' "${SSID_CACHE_FILE}"
+  awk -F '\t' -v router="${router}" -v oldest="$(( $(date +%s) - SSID_CACHE_SECONDS ))" \
+    '$1 == router && $3 >= oldest { print $2; found = 1; exit } END { exit !found }' "${SSID_CACHE_FILE}"
 }
 
 current_ssid() {
@@ -235,7 +237,7 @@ current_ssid() {
   fi
   ssid="$(ssid_from_helper || ssid_from_networksetup || true)"
   if [[ -n "${router}" ]]; then
-    print -r -- "${router}"$'\t'"${ssid}" > "${SSID_CACHE_FILE}"
+    print -r -- "${router}"$'\t'"${ssid}"$'\t'"$(date +%s)" > "${SSID_CACHE_FILE}"
   fi
   print -r -- "${ssid}"
 }

@@ -323,7 +323,10 @@ test("launcher reads the network name through the helper once per router", async
   await runLauncher(sandbox, server, env);
   assert.equal(readStatus(sandbox).ssid, "cafe_Free_Wi-Fi");
   assert.equal(ssidLookups(sandbox), 1);
-  assert.equal(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.ssid-cache"), "utf8"), "5c:92:5e:e3:db:41\tcafe_Free_Wi-Fi\n");
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.ssid-cache"), "utf8"), /^5c:92:5e:e3:db:41\tcafe_Free_Wi-Fi\t\d+\n$/);
+
+  await runLauncher(sandbox, server, { ...env, PUBLIC_WIFI_SSID_CACHE_SECONDS: "-1" });
+  assert.equal(ssidLookups(sandbox), 2);
 });
 
 test("launcher remembers an unreadable network name instead of asking every cycle", async (t) => {
