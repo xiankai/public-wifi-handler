@@ -92,6 +92,8 @@ cat "$HOME/Library/Logs/annoying-wifi.last-browser-result.json"
 open "$HOME/Library/Logs/annoying-wifi-captures"
 ```
 
+`install.sh` also links all of these into `logs/` in the checkout, along with `recipes/` and `aliases.json`, so they show up next to the code in an editor. The folder is gitignored and holds only symlinks, so the files themselves never enter the repo, and the agent keeps writing to `~/Library` even if the checkout moves.
+
 ## Tests
 
 ```sh
