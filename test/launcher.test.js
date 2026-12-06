@@ -29,7 +29,7 @@ function makeSandbox(t) {
   return { dir, bin, logs, calls };
 }
 
-function runLauncher(sandbox, server) {
+function runLauncher(sandbox, server, extraEnv = {}) {
   const env = {
     HOME: process.env.HOME,
     USER: process.env.USER || "tester",
@@ -44,6 +44,8 @@ function runLauncher(sandbox, server) {
     ANNOYING_WIFI_SETTLE_MS: "200",
     ANNOYING_WIFI_VERIFY_TIMEOUT_MS: "2000",
     ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
+    ANNOYING_WIFI_INBOX_KEYCHAIN_SERVICE: "",
+    ...extraEnv,
   };
   return new Promise((resolve) => {
     execFile("/bin/zsh", [path.join(ROOT, "annoying-wifi")], { env, timeout: 90000 }, (error, stdout, stderr) => {
@@ -141,4 +143,33 @@ test("launcher reports online without touching the portal helper", async (t) => 
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readStatus(sandbox).result, "online_no_captive");
   assert.ok(!server.state.requests.some((request) => request.includes("/portal/")));
+});
+
+test("launcher mints one spare inbox alias while online, then leaves it be", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  const inbox = { ANNOYING_WIFI_INBOX_URL: `${server.origin}/inbox`, ANNOYING_WIFI_INBOX_TOKEN: "test-token" };
+
+  const first = await runLauncher(sandbox, server, inbox);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(readStatus(sandbox).result, "online_no_captive");
+  assert.equal(server.state.inbox.creates, 1);
+  const aliases = JSON.parse(fs.readFileSync(path.join(sandbox.dir, "data", "aliases.json"), "utf8"));
+  assert.equal(aliases.spare.alias, "a1");
+
+  await runLauncher(sandbox, server, { ...inbox, ANNOYING_WIFI_INBOX_TOP_UP_SECONDS: "0" });
+  assert.equal(server.state.inbox.creates, 1);
+});
+
+test("launcher without an inbox token never calls the inbox", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+
+  await runLauncher(sandbox, server, { ANNOYING_WIFI_INBOX_URL: `${server.origin}/inbox` });
+  assert.equal(server.state.inbox.creates, 0);
+  assert.ok(!fs.existsSync(path.join(sandbox.dir, "data", "aliases.json")));
 });

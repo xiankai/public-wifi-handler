@@ -14,6 +14,9 @@ BROWSER_CAPTURE_DIR="${LOG_DIR}/annoying-wifi-captures"
 GENERIC_BACKOFF_FILE="${LOG_DIR}/annoying-wifi.generic-backoff"
 DATA_DIR="${ANNOYING_WIFI_DATA_DIR:-${HOME}/Library/Application Support/annoying-wifi}"
 RECIPE_DIR="${DATA_DIR}/recipes"
+ALIAS_FILE="${DATA_DIR}/aliases.json"
+LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/annoying-wifi.last-inbox-top-up"
+INBOX_TOP_UP_SECONDS="${ANNOYING_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
 GENERIC_BACKOFF_SECONDS="${ANNOYING_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
 CAPTURE_KEEP_COUNT=30
 TARGET_SSIDS=("DOUTOR_FREE_Wi-Fi" "at_STARBUCKS_Wi2" "Wi2_Free" "Wi2free" "Wi2" "tullys_Wi-Fi")
@@ -613,6 +616,25 @@ refresh_saved_login_if_due() {
   fi
 }
 
+top_up_inbox_alias_if_due() {
+  local now last_top_up output
+
+  [[ -x "${BROWSER_ACCEPT_HELPER}" ]] && command -v node >/dev/null 2>&1 || return 0
+  [[ -f "${ALIAS_FILE}" ]] && grep -q '"spare": {' "${ALIAS_FILE}" && return 0
+
+  now="$(date +%s)"
+  last_top_up="$(cat "${LAST_INBOX_TOP_UP_FILE}" 2>/dev/null || print 0)"
+  [[ $((now - last_top_up)) -ge "${INBOX_TOP_UP_SECONDS}" ]] || return 0
+  print -r -- "${now}" > "${LAST_INBOX_TOP_UP_FILE}"
+
+  if output="$(ANNOYING_WIFI_ALIAS_FILE="${ALIAS_FILE}" node "${BROWSER_ACCEPT_HELPER}" --top-up-inbox 2>&1)"; then
+    [[ "${output}" == *'"minted"'* ]] && log "Minted a spare inbox alias for the next email-signup portal."
+  else
+    log "Could not mint a spare inbox alias. output=${output}"
+  fi
+  return 0
+}
+
 SSID="$(current_ssid || true)"
 WIFI_IP="$(current_wifi_ip || true)"
 load_config
@@ -622,6 +644,7 @@ export ANNOYING_WIFI_BIRTH_YEAR ANNOYING_WIFI_GENDER
 
 if online_check_success; then
   refresh_saved_login_if_due || true
+  top_up_inbox_alias_if_due || true
   if [[ "${REFRESHED_SAVED_LOGIN}" != "1" ]]; then
     write_status "online_no_captive"
   fi
