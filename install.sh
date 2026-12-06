@@ -99,7 +99,7 @@ app_bundle_stamp() {
   {
     app_info_plist
     if command -v swiftc >/dev/null 2>&1; then swiftc --version 2>&1; cat "${HELPER_SOURCE}"; fi
-    if [[ -f "${ROOT_DIR}/assets/icon.png" ]]; then shasum -a 256 "${ROOT_DIR}/assets/icon.png"; fi
+    if [[ -f "${ROOT_DIR}/assets/icon.png" ]]; then shasum -a 256 < "${ROOT_DIR}/assets/icon.png"; fi
   } | shasum -a 256 | awk '{ print $1 }'
 }
 
