@@ -33,10 +33,12 @@ const decide = (name, args) => stepFor({ name, args }, controlsOf(scan).controls
 test("agent tools refuse paid buttons, opt-ins, free text and unknown refs", () => {
   assert.match(decide("click", { ref: "a1" }).refused, /not allowed/);
   assert.match(decide("check", { ref: "c1" }).refused, /marketing/);
-  assert.match(decide("fill", { ref: "i1", field: "email" }).refused, /only birthYear/);
+  assert.match(decide("fill", { ref: "i1", field: "email" }).refused, /email is not a profile field you have/);
   assert.match(decide("select", { ref: "s1", field: "gender" }).refused, /no gender option/);
   assert.match(decide("click", { ref: "a9" }).refused, /no such control/);
-  assert.match(decide("click", { ref: "c2" }).refused, /not a button/);
+  assert.match(decide("click", { ref: "i1" }).refused, /not a button/);
+  assert.match(decide("click", { ref: "c1" }).refused, /marketing/);
+  assert.equal(decide("click", { ref: "c2" }).step.action, "check");
 });
 
 test("agent tools turn allowed calls into recipe steps with profile references", () => {
