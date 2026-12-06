@@ -85,19 +85,27 @@ build_app_bundle() {
   app_info_plist > "${CONTENTS}/Info.plist"
   plutil -lint "${CONTENTS}/Info.plist" >/dev/null
   write_app_icon
-  if command -v swiftc >/dev/null 2>&1 && swiftc -O -o "${APP_EXECUTABLE}" "${HELPER_SOURCE}" >/dev/null; then
-    codesign --force --sign - --identifier "${SENDER_ID}" "${APP_BUNDLE}" >/dev/null 2>&1
-    echo "Built Annoying WiFi.app with its Accessibility helper."
-  else
+  if ! command -v swiftc >/dev/null 2>&1; then
     write_click_handler_script
     echo "swiftc is missing, so Annoying WiFi.app has no Accessibility helper. Install the Xcode Command Line Tools and rerun." >&2
+    return 1
   fi
+  if ! swiftc -O -o "${APP_EXECUTABLE}" "${HELPER_SOURCE}"; then
+    write_click_handler_script
+    echo "Compiling the Accessibility helper failed, so Annoying WiFi.app has none. Fix the error above and rerun." >&2
+    return 1
+  fi
+  codesign --force --sign - --identifier "${SENDER_ID}" "${APP_BUNDLE}" >/dev/null 2>&1
+  echo "Built Annoying WiFi.app with its Accessibility helper."
 }
 
 APP_STAMP="$(app_bundle_stamp)"
 if [[ ! -x "${APP_EXECUTABLE}" || "$(cat "${APP_STAMP_FILE}" 2>/dev/null)" != "${APP_STAMP}" ]]; then
-  build_app_bundle
-  print -r -- "${APP_STAMP}" > "${APP_STAMP_FILE}"
+  if build_app_bundle; then
+    print -r -- "${APP_STAMP}" > "${APP_STAMP_FILE}"
+  else
+    rm -f "${APP_STAMP_FILE}"
+  fi
 fi
 [[ -x "${LSREGISTER}" ]] && "${LSREGISTER}" -f "${APP_BUNDLE}" >/dev/null 2>&1 || true
 
