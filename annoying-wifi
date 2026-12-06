@@ -27,6 +27,10 @@ GSTATIC_CHECK_URL="${ANNOYING_WIFI_GSTATIC_CHECK_URL:-http://connectivitycheck.g
 CAPTIVE_PROBE_URLS=("${CAPTIVE_CHECK_URL}" "${GENERAL_CHECK_URL}" "${GSTATIC_CHECK_URL}")
 PROBE_RETRY_SECONDS="${ANNOYING_WIFI_PROBE_RETRY_SECONDS:-45}"
 PROBE_RETRY_INTERVAL="${ANNOYING_WIFI_PROBE_RETRY_INTERVAL:-5}"
+ACCESS_APP="${ANNOYING_WIFI_ACCESS_APP:-${APP_DIR}/Annoying WiFi.app}"
+ACCESS_HELPER="${ACCESS_APP}/Contents/MacOS/annoying-wifi-notifier"
+ACCESSIBILITY_SETTINGS_URL="x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+WINDOW_LOOK_DONE=0
 DEFAULT_USEN_LOCAL_PORTAL="http://10.1.1.100:41873/captive/?url=captive.apple.com/hotspot-detect.html"
 BROWSER_ACCEPT_HELPER="${APP_DIR}/annoying-wifi-browser-accept.js"
 PORTAL_DETECTED=0
@@ -382,6 +386,7 @@ run_captive_probes() {
 retry_probes_while_window_open() {
   local deadline=$((SECONDS + PROBE_RETRY_SECONDS))
   captive_window_is_running || return 1
+  WINDOW_LOOK_DONE=1
   log "Captive probes got no response while the sign-in window is open. Retrying for up to ${PROBE_RETRY_SECONDS}s. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
   while (( SECONDS < deadline )); do
     sleep "${PROBE_RETRY_INTERVAL}"
@@ -391,7 +396,53 @@ retry_probes_while_window_open() {
   return 1
 }
 
+access_helper_installed() {
+  [[ -x "${ACCESS_HELPER}" && "$(head -c 2 "${ACCESS_HELPER}" 2>/dev/null)" != "#!" ]]
+}
+
+run_access_helper() {
+  local answer_file
+  answer_file="$(mktemp -t annoying-wifi-access.XXXXXX)"
+  open -n -W -g --stdout "${answer_file}" "${ACCESS_APP}" --args "$@" >/dev/null 2>&1 || true
+  repeat 30; do
+    [[ -s "${answer_file}" ]] && break
+    sleep 0.1
+  done
+  head -n 1 "${answer_file}"
+  rm -f "${answer_file}"
+}
+
+access_helper_lacks_permission() {
+  access_helper_installed && [[ "$(run_access_helper --check-access)" == "not_trusted" ]]
+}
+
 portal_window_url() {
+  if access_helper_installed; then
+    portal_window_url_from_helper
+  else
+    portal_window_url_from_osascript
+  fi
+}
+
+portal_window_url_from_helper() {
+  local answer
+  answer="$(run_access_helper --portal-url)"
+  case "${answer}" in
+    http://*|https://*)
+      print -r -- "${answer}"
+      return 0
+      ;;
+    not_trusted)
+      log "Annoying WiFi needs Accessibility permission to read the sign-in window's address. ssid=${SSID:-unknown}"
+      ;;
+    *)
+      log "Could not read the sign-in window's address. ssid=${SSID:-unknown} answer=${answer:-none}"
+      ;;
+  esac
+  return 1
+}
+
+portal_window_url_from_osascript() {
   local output
   if ! output="$(osascript 2>&1 <<'APPLESCRIPT'
 on webAreaURL(uiElement)
@@ -746,13 +797,32 @@ if ! wait_for_captive_window 20; then
   exit 0
 fi
 
-if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
-  log "The sign-in window is open, but the portal could not be identified. Leaving it to the owner. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
-  if [[ "$(previous_status_result)" != "portal_window_unidentified" ]]; then
-    notify fail "Couldn't read this portal. Finish it in Apple's sign-in window."
+if [[ "${PORTAL_DETECTED}" != "1" && "${WINDOW_LOOK_DONE}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
+  log "The sign-in window opened after the probes gave up. Taking another look. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+  open_portal_if_needed
+  if [[ "${STOP_AFTER_PORTAL}" == "1" || "${DIRECT_ACCEPTED}" == "1" ]]; then
+    exit 0
   fi
-  write_status "portal_window_unidentified"
+fi
+
+leave_window_to_owner() {
+  local result="$1"
+  local message="$2"
+  local click_url="${3:-}"
+  log "The sign-in window is open, but the portal could not be identified. Leaving it to the owner. result=${result} ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+  if [[ "$(previous_status_result)" != "${result}" ]]; then
+    notify fail "${message}" "${click_url}"
+  fi
+  write_status "${result}"
   exit 0
+}
+
+if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
+  if access_helper_lacks_permission; then
+    leave_window_to_owner "portal_window_needs_accessibility" \
+      "Turn on Annoying WiFi in Accessibility so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"
+  fi
+  leave_window_to_owner "portal_window_unidentified" "Couldn't read this portal. Finish it in Apple's sign-in window."
 fi
 
 export ANNOYING_WIFI_PORTAL_DETECTED="${PORTAL_DETECTED}"
@@ -910,7 +980,7 @@ APPLESCRIPT
   if print -r -- "${RESULT}" | grep -q -- "-25211"; then
     write_status "native_popup_needs_accessibility_permission" "${RESULT_DETAIL}"
     notify fail "Grant Accessibility permission so it can tap the portal." \
-      "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+      "${ACCESSIBILITY_SETTINGS_URL}"
   else
     write_status "native_popup_automation_failed" "${RESULT_DETAIL}"
     notify fail "Could not tap the captive portal automatically."

@@ -19,7 +19,7 @@ A captive portal without Wi2/USEN markers goes to the same headless helper as a 
 
 It stops without submitting anything when the page asks for card details, a password, a phone number or SMS code, or an email address (unless the agent inbox below is set up), and tells you why in the "Wi-Fi needs a hand" notification. These portals never get the native popup's blind clicks. After a failure it leaves that portal host alone for 10 minutes so the 30-second loop does not keep relaunching Chromium.
 
-Sometimes macOS opens its own Wi-Fi sign-in window while the launcher's probes get no answer at all, usually because the network is still coming up. The launcher then retries the probes for up to 45 seconds (`ANNOYING_WIFI_PROBE_RETRY_SECONDS`). If they stay silent, it reads the page address out of the sign-in window and hands that to the headless helper. Reading the window needs Accessibility permission for the launcher; without it, or when the window shows no address, the launcher leaves the window to you with a single "Finish it in Apple's sign-in window" notification and never clicks into it blind.
+Sometimes macOS opens its own Wi-Fi sign-in window while the launcher's probes get no answer at all, usually because the network is still coming up. The launcher then retries the probes for up to 45 seconds (`ANNOYING_WIFI_PROBE_RETRY_SECONDS`). If they stay silent, or the window only opens after they gave up, it reads the page address out of the sign-in window and hands that to the headless helper. The window is read by `Annoying WiFi.app`, which needs Accessibility permission: `install.sh` makes macOS ask for it, and you only turn on **Annoying WiFi** in the dialog's System Settings pane. Until then a window it can't read gets one "Turn on Annoying WiFi in Accessibility" notification, which opens that pane when clicked. When the window shows no address, the launcher leaves it to you with one "Finish it in Apple's sign-in window" notification and never clicks into it blind. The tuned café fallback that clicks inside the window still runs through `osascript`, which has its own Accessibility entry.
 
 Every failed browser attempt keeps a capture folder under `~/Library/Logs/annoying-wifi-captures/<time>-<pid>/` with numbered HTML and PNG pairs (`01-initial`, `NN-before-click-N`, `NN-final`) and `result.json` with the outcome and the actions taken. Successful runs delete theirs, and only the newest 30 are kept.
 
@@ -70,7 +70,7 @@ When a portal is detected you get a single, grouped notification that updates in
 - **Wi-Fi Connected** — portal cleared automatically (Glass)
 - **Wi-Fi needs a hand** — could not finish automatically, with the reason (Basso)
 
-`install.sh` builds a small `Annoying WiFi.app` (under `~/.local/share/annoying-wifi/`) and registers it with LaunchServices, so `terminal-notifier` shows a proper **Annoying WiFi** name and Wi-Fi icon instead of "terminal-notifier". The icon is generated from [`assets/icon.svg`](assets/icon.svg). Without `terminal-notifier` installed, it falls back to a plain `osascript` notification.
+`install.sh` builds a small `Annoying WiFi.app` (under `~/.local/share/annoying-wifi/`), compiled from [`helper/AnnoyingWiFi.swift`](helper/AnnoyingWiFi.swift) with the Xcode Command Line Tools' `swiftc`, and registers it with LaunchServices. It is rebuilt only when its source, icon or compiler changes, since a rebuild makes macOS forget its Accessibility permission. It also reads the sign-in window (see above) and opens the notification's target when you click one, so `terminal-notifier` shows a proper **Annoying WiFi** name and Wi-Fi icon instead of "terminal-notifier". The icon is generated from [`assets/icon.svg`](assets/icon.svg). Without `terminal-notifier` installed, it falls back to a plain `osascript` notification.
 
 Optional overrides can be placed in `~/.config/annoying-wifi/config`:
 
@@ -114,6 +114,7 @@ rm -f "$HOME/.local/bin/annoying-wifi"
 rm -rf "$HOME/.local/share/annoying-wifi"
 rm -rf "$HOME/Library/Application Support/annoying-wifi"
 security delete-generic-password -s annoying-wifi-inbox
+tccutil reset Accessibility "com.$USER.annoyingwifi"
 ```
 
 Removing the data folder also forgets which inbox alias each portal uses, and aliases can't be deleted, so a reinstall would give those portals new ones. Keep `aliases.json` if you plan to reinstall.
