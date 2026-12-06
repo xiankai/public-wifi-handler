@@ -30,11 +30,12 @@ async function startPortalServer(scenario) {
     mailLinks: (origin) => [`${origin}/confirm/tok1`, `${origin}/privacy`, "https://facebook.com/cityfree"],
     mailCodes: [],
     confirmed: 0,
+    deliverMail: true,
   };
 
   function deliverMail(address) {
     const alias = address.split("@")[0];
-    if (!state.inbox.aliases.includes(alias)) return;
+    if (!state.deliverMail || !state.inbox.aliases.includes(alias)) return;
     state.inbox.messages.push({
       id: `m${state.inbox.messages.length + 1}`,
       alias,

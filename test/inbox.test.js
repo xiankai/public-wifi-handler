@@ -149,3 +149,55 @@ for (const [scenario, blocker] of [
     assert.equal(portal.aliases().spare.alias, "a1");
   });
 }
+
+function recipeOf(portal) {
+  const file = path.join(portal.recipeDir, fs.readdirSync(portal.recipeDir)[0]);
+  return { file, recipe: JSON.parse(fs.readFileSync(file, "utf8")) };
+}
+
+test("online at submit but no mail ever comes: cleared, flagged, and not saved as a recipe", async (t) => {
+  const portal = await emailPortal(t);
+  portal.server.state.deliverMail = false;
+  await portal.topUp();
+  const run = await portal.run();
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.unconfirmed, true);
+  assert.equal(run.result.recipe, "not_recorded");
+  assert.ok(run.result.history.includes("read_inbox: no mail arrived"));
+  assert.equal(fs.existsSync(portal.recipeDir) && fs.readdirSync(portal.recipeDir).length, false);
+});
+
+test("a replay whose mail never comes is flagged unconfirmed and counted against the recipe", async (t) => {
+  const portal = await emailPortal(t);
+  await portal.topUp();
+  assert.equal((await portal.run()).result.recipe, "agent_recorded");
+
+  portal.server.state.deliverMail = false;
+  const replay = await portal.run();
+  assert.equal(replay.code, 0, replay.stdout + replay.stderr);
+  assert.equal(replay.result.recipe, "replayed");
+  assert.equal(replay.result.unconfirmed, true);
+  assert.equal(recipeOf(portal).recipe.failures, 1);
+});
+
+test("an email recipe that breaks before the mail falls back to the model, which reads the mail afresh", async (t) => {
+  const portal = await emailPortal(t);
+  await portal.topUp();
+  assert.equal((await portal.run()).result.recipe, "agent_recorded");
+
+  const { file, recipe } = recipeOf(portal);
+  const click = recipe.steps.find((step) => step.action === "click");
+  click.target = { ...click.target, text: "gone" };
+  fs.writeFileSync(file, JSON.stringify(recipe));
+
+  const run = await portal.run();
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.replayResult, "replay_failed");
+  assert.equal(run.result.recipe, "agent_recorded");
+  assert.equal(portal.server.state.confirmed, 2);
+  assert.deepEqual(
+    recipeOf(portal).recipe.steps.map((step) => step.profile || step.action),
+    ["email", "check", "click", "read_inbox"],
+  );
+  assert.equal(portal.server.state.inbox.creates, 1);
+});

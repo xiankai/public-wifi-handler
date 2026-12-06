@@ -48,8 +48,9 @@ The helper never tries to get past a bot check. When a portal shows a visible Cl
 City and area Wi-Fi often asks for an email address and then sends a confirmation link, granting a 10 to 15 minute window to open it. With the agent inbox set up, the helper handles these instead of stopping:
 
 - **One alias per portal.** While the Mac is online, the launcher keeps one spare inbox alias on the agent inbox (`inbox.example.com`), minted at most once an hour. The first email-signup portal on a host takes the spare and keeps it for good, across form changes, in `~/Library/Application Support/annoying-wifi/aliases.json`. A new alias can't be minted from behind a portal, so with no spare the run stops at the email field as before. Aliases are never rotated: a portal that refuses the address (a daily cap, "already registered") ends the run with a notification.
-- **The model fills it, the helper reads the mail.** The local model is offered the `email` field and a `read_inbox` tool. `read_inbox` waits up to 2 minutes (`ANNOYING_WIFI_INBOX_WAIT_MS`) for mail to that alias sent after the address was submitted, and the model never sees the mail. The helper opens the single confirmation link in the portal's own browser: a link on the portal's host, or else the one link that looks like a confirmation, never unsubscribe, privacy or social links. Otherwise it fills in the mail's single code through the `code` field. A mail with several candidates stops the run with `blocker: mail_unclear`. If the portal goes online right after the address is submitted, the helper still reads the mail and opens the link before calling it cleared.
-- **Nothing sensitive in the logs.** The result file and the log keep only the confirmation page's origin. The token, the address, links and codes stay out of them.
+- **The model fills it, the helper reads the mail.** The local model is offered the `email` field and a `read_inbox` tool. `read_inbox` waits up to 2 minutes (`ANNOYING_WIFI_INBOX_WAIT_MS`) for mail to that alias sent after the address was submitted, and the model never sees the mail. The helper opens the single confirmation link in the portal's own browser: a link on the portal's host, or else the one link that looks like a confirmation, never unsubscribe, privacy or social links. A mail with several candidates stops the run with `blocker: mail_unclear`. If the portal goes online right after the address is submitted, the helper still reads the mail and opens the link. If no mail comes in time, the run counts as cleared but is not saved as a recipe, so a replay never skips the confirmation.
+- **Codes are limited.** When the mail has no link but a single code, the model is offered it through the `code` field. This path has no end-to-end test yet, and a page that labels the box 認証コード stops at the SMS check.
+- **Links and the token stay out of the logs.** The result file and the log keep only the confirmation page's origin. The address can still show up in the page sample or a capture if the portal echoes it back.
 
 To turn it on, store the agent inbox's bearer token in your login Keychain. Run this in your own terminal; it prompts for the value:
 
@@ -108,4 +109,7 @@ rm -f "$HOME/Library/LaunchAgents/com.$USER.annoying-wifi.plist"
 rm -f "$HOME/.local/bin/annoying-wifi"
 rm -rf "$HOME/.local/share/annoying-wifi"
 rm -rf "$HOME/Library/Application Support/annoying-wifi"
+security delete-generic-password -s annoying-wifi-inbox
 ```
+
+Removing the data folder also forgets which inbox alias each portal uses, and aliases can't be deleted, so a reinstall would give those portals new ones. Keep `aliases.json` if you plan to reinstall.
