@@ -106,6 +106,10 @@ request_accessibility() {
   local answer_file answer
   answer_file="$(mktemp -t annoying-wifi-access.XXXXXX)"
   open -n -W -g --stdout "${answer_file}" "${APP_BUNDLE}" --args --request-access >/dev/null 2>&1 || true
+  repeat 30; do
+    [[ -s "${answer_file}" ]] && break
+    sleep 0.1
+  done
   answer="$(head -n 1 "${answer_file}")"
   rm -f "${answer_file}"
   if [[ "${answer}" == "trusted" ]]; then

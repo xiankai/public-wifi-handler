@@ -404,6 +404,10 @@ run_access_helper() {
   local answer_file
   answer_file="$(mktemp -t annoying-wifi-access.XXXXXX)"
   open -n -W -g --stdout "${answer_file}" "${ACCESS_APP}" --args "$@" >/dev/null 2>&1 || true
+  repeat 30; do
+    [[ -s "${answer_file}" ]] && break
+    sleep 0.1
+  done
   head -n 1 "${answer_file}"
   rm -f "${answer_file}"
 }
