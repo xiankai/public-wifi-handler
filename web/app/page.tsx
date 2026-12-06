@@ -47,8 +47,9 @@ export default function Home() {
             password or an email, and saves the page whenever it fails. When
             the network is silent but Apple&apos;s sign-in window is open, it
             retries, then reads the page address from that window instead of
-            clicking it blind; the installer asks macOS to let it do that, and
-            you only flip the switch. If the
+            clicking it blind, and it reads the Wi-Fi network&apos;s name, which
+            macOS hides without Location access. The installer asks macOS for
+            both, and you only click Allow and flip one switch. If the
             clicker gets stuck and you have set up a local model, a small
             on-device LLM reads the page and picks the next click, limited to the
             same rules. It never tries to beat a CAPTCHA: when a portal shows a

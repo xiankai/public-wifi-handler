@@ -13,6 +13,8 @@ const STUBS = {
   networksetup: "exit 0",
   ifconfig: "exit 0",
   pgrep: "exit 1",
+  route: "exit 0",
+  arp: "exit 0",
 };
 
 function makeSandbox(t, stubs = {}) {
@@ -244,6 +246,7 @@ function accessHelperStub(answers) {
 for arg in "$@"; do [ "$prev" = "--stdout" ] && out="$arg"; prev="$arg"; done
 case "$*" in
 ${cases}
+  *) [ -n "$out" ] && echo unanswered > "$out" ;;
 esac
 exit 0`;
 }
@@ -297,4 +300,54 @@ test("launcher takes another look when the sign-in window opens after the probes
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readStatus(sandbox).result, "browser_accept_success");
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /Taking another look/);
+});
+
+const ROUTER = {
+  route: `echo "   gateway: 192.168.150.1"`,
+  arp: `echo "? (192.168.150.1) at 5c:92:5e:e3:db:41 on en0 ifscope [ethernet]"`,
+};
+
+function ssidLookups(sandbox) {
+  return readCalls(sandbox).filter((call) => /--args --ssid$/.test(call)).length;
+}
+
+test("launcher reads the network name through the helper once per router", async (t) => {
+  const sandbox = makeSandbox(t, { ...ROUTER, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  const env = fakeAccessApp(sandbox);
+
+  await runLauncher(sandbox, server, env);
+  assert.equal(readStatus(sandbox).ssid, "cafe_Free_Wi-Fi");
+  await runLauncher(sandbox, server, env);
+  assert.equal(readStatus(sandbox).ssid, "cafe_Free_Wi-Fi");
+  assert.equal(ssidLookups(sandbox), 1);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.ssid-cache"), "utf8"), /^5c:92:5e:e3:db:41\tcafe_Free_Wi-Fi\t\d+\n$/);
+
+  await runLauncher(sandbox, server, { ...env, PUBLIC_WIFI_SSID_CACHE_SECONDS: "-1" });
+  assert.equal(ssidLookups(sandbox), 2);
+});
+
+test("launcher remembers an unreadable network name instead of asking every cycle", async (t) => {
+  const sandbox = makeSandbox(t, { ...ROUTER, open: accessHelperStub({ "--ssid": "location_denied" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  const env = fakeAccessApp(sandbox);
+
+  await runLauncher(sandbox, server, env);
+  await runLauncher(sandbox, server, env);
+  assert.equal(readStatus(sandbox).ssid, "unknown");
+  assert.equal(ssidLookups(sandbox), 1);
+});
+
+test("launcher treats a tuned network name as a target without any IP range", async (t) => {
+  const sandbox = makeSandbox(t, { ...ROUTER, open: accessHelperStub({ "--ssid": "ssid=at_STARBUCKS_Wi2" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /target-like Wi2 network/);
 });

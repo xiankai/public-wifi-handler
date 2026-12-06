@@ -1,5 +1,7 @@
 import AppKit
 import ApplicationServices
+import CoreLocation
+import CoreWLAN
 
 let captiveBundleIDs = ["com.apple.CaptiveNetworkAssistant"]
 let clickURLFile = FileManager.default.homeDirectoryForCurrentUser
@@ -53,11 +55,73 @@ func value(after flag: String, in arguments: [String]) -> String? {
   return arguments[index + 1]
 }
 
+final class LocationPermission: NSObject, CLLocationManagerDelegate {
+  private let manager = CLLocationManager()
+  private var statusReported = false
+  private var decided = false
+
+  override init() {
+    super.init()
+    manager.delegate = self
+    spinRunLoop(until: { self.statusReported }, timeout: 3)
+  }
+
+  var status: CLAuthorizationStatus { manager.authorizationStatus }
+
+  var isAuthorized: Bool { status == .authorizedAlways }
+
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    statusReported = true
+    decided = manager.authorizationStatus != .notDetermined
+  }
+
+  func request(waitingUpTo timeout: TimeInterval) {
+    guard status == .notDetermined else { return }
+    manager.requestAlwaysAuthorization()
+    spinRunLoop(until: { self.decided }, timeout: timeout)
+  }
+
+  private func spinRunLoop(until done: () -> Bool, timeout: TimeInterval) {
+    let deadline = Date().addingTimeInterval(timeout)
+    while !done() && Date() < deadline {
+      RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
+    }
+  }
+
+  var statusName: String {
+    switch status {
+    case .authorizedAlways: return "authorized"
+    case .denied: return "denied"
+    case .restricted: return "restricted"
+    case .notDetermined: return "not_determined"
+    @unknown default: return "unknown"
+    }
+  }
+}
+
+func currentSSID() -> String? {
+  CWWiFiClient.shared().interface()?.ssid()
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 switch arguments.first {
 case "--request-access":
-  print(isTrusted(prompting: true) ? "trusted" : "not_trusted")
+  let location = LocationPermission()
+  location.request(waitingUpTo: 150)
+  let accessibility = isTrusted(prompting: true) ? "trusted" : "not_trusted"
+  print("location=\(location.statusName) accessibility=\(accessibility)")
+case "--ssid":
+  let location = LocationPermission()
+  guard location.isAuthorized else {
+    print("location_\(location.statusName)")
+    exit(2)
+  }
+  guard let ssid = currentSSID(), !ssid.isEmpty else {
+    print("no_ssid")
+    exit(1)
+  }
+  print("ssid=\(ssid)")
 case "--check-access":
   let trusted = isTrusted(prompting: false)
   print(trusted ? "trusted" : "not_trusted")

@@ -16,6 +16,8 @@ DATA_DIR="${PUBLIC_WIFI_DATA_DIR:-${HOME}/Library/Application Support/public-wif
 RECIPE_DIR="${DATA_DIR}/recipes"
 ALIAS_FILE="${DATA_DIR}/aliases.json"
 LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/public-wifi-handler.last-inbox-top-up"
+SSID_CACHE_FILE="${LOG_DIR}/public-wifi-handler.ssid-cache"
+SSID_CACHE_SECONDS="${PUBLIC_WIFI_SSID_CACHE_SECONDS:-600}"
 INBOX_TOP_UP_SECONDS="${PUBLIC_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
 GENERIC_BACKOFF_SECONDS="${PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
 CAPTURE_KEEP_COUNT=30
@@ -179,7 +181,7 @@ online_check_success() {
     return 1
   fi
 
-  if network_is_possible_target "${SSID:-}" "${WIFI_IP:-}" && ! general_internet_check_success; then
+  if network_is_possible_target "${SSID:-}" && ! general_internet_check_success; then
     log "Apple captive check passed, but general internet probes failed on a target-like network. Treating as captive. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
     return 1
   fi
@@ -196,12 +198,48 @@ wifi_device() {
   ' | head -n 1
 }
 
-current_ssid() {
+current_router_mac() {
+  local gateway
+  gateway="$(route -n get default 2>/dev/null | awk '$1 == "gateway:" { print $2; exit }')"
+  [[ -n "${gateway}" ]] || return 0
+  arp -n "${gateway}" 2>/dev/null | awk '$4 ~ /^[0-9a-f]+(:[0-9a-f]+)+$/ { print $4; exit }'
+}
+
+ssid_from_networksetup() {
   local device
   device="$(wifi_device)"
   [[ -n "${device}" ]] || return 0
   networksetup -getairportnetwork "${device}" 2>/dev/null \
     | sed -E 's/^Current Wi-Fi Network: //; s/^You are not associated with an AirPort network\.//'
+}
+
+ssid_from_helper() {
+  local answer
+  access_helper_installed || return 1
+  answer="$(run_access_helper --ssid)"
+  [[ "${answer}" == ssid=* ]] || return 1
+  print -r -- "${answer#ssid=}"
+}
+
+cached_ssid_for_router() {
+  local router="$1"
+  [[ -n "${router}" && -f "${SSID_CACHE_FILE}" ]] || return 1
+  awk -F '\t' -v router="${router}" -v oldest="$(( $(date +%s) - SSID_CACHE_SECONDS ))" \
+    '$1 == router && $3 >= oldest { print $2; found = 1; exit } END { exit !found }' "${SSID_CACHE_FILE}"
+}
+
+current_ssid() {
+  local router ssid
+  router="$(current_router_mac)"
+  if ssid="$(cached_ssid_for_router "${router}")"; then
+    print -r -- "${ssid}"
+    return 0
+  fi
+  ssid="$(ssid_from_helper || ssid_from_networksetup || true)"
+  if [[ -n "${router}" ]]; then
+    print -r -- "${router}"$'\t'"${ssid}"$'\t'"$(date +%s)" > "${SSID_CACHE_FILE}"
+  fi
+  print -r -- "${ssid}"
 }
 
 current_wifi_ip() {
@@ -221,21 +259,7 @@ ssid_is_target() {
 }
 
 network_is_possible_target() {
-  local ssid="$1"
-  local ip="$2"
-
-  if [[ -n "${ssid}" ]] && ssid_is_target "${ssid}"; then
-    return 0
-  fi
-
-  # Captive portals can hide the SSID from networksetup. Observed ranges:
-  # DOUTOR/Wi2: 10.68.x.x; Starbucks/Wi2: 10.18.x.x; Tully's/USEN:
-  # 10.1.1.x portal-side addresses and 192.168.151.x client-side leases.
-  if [[ -z "${ssid}" && ( "${ip}" == 10.68.* || "${ip}" == 10.18.* || "${ip}" == 10.1.1.* || "${ip}" == 192.168.151.* ) ]]; then
-    return 0
-  fi
-
-  return 1
+  [[ -n "$1" ]] && ssid_is_target "$1"
 }
 
 target_regex() {
@@ -262,7 +286,7 @@ usen_local_portal_fallback() {
     return 0
   fi
 
-  if [[ "${WIFI_IP:-}" == 192.168.151.* || "${WIFI_IP:-}" == 10.1.1.* ]]; then
+  if [[ "${SSID:-}" == "tullys_Wi-Fi" ]]; then
     print -r -- "${DEFAULT_USEN_LOCAL_PORTAL}"
     return 0
   fi
@@ -404,7 +428,7 @@ run_access_helper() {
   local answer_file
   answer_file="$(mktemp -t public-wifi-handler-access.XXXXXX)"
   open -n -W -g --stdout "${answer_file}" "${ACCESS_APP}" --args "$@" >/dev/null 2>&1 || true
-  repeat 30; do
+  repeat 50; do
     [[ -s "${answer_file}" ]] && break
     sleep 0.1
   done
@@ -576,7 +600,7 @@ open_portal_if_needed() {
   run_captive_probes 3 8
 
   if [[ "${response_available}" != "1" ]]; then
-    if network_is_possible_target "${SSID}" "${WIFI_IP}" && saved_location="$(usen_local_portal_fallback)"; then
+    if network_is_possible_target "${SSID}" && saved_location="$(usen_local_portal_fallback)"; then
       location="${saved_location}"
       response_matches_target=1
       log "Captive probes did not return a response on a target-like network. Using Tully's/USEN local portal fallback. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location}"
@@ -595,13 +619,13 @@ open_portal_if_needed() {
     fi
   fi
 
-  if [[ -z "${location}" ]] && network_is_possible_target "${SSID}" "${WIFI_IP}" && saved_location="$(usen_local_portal_fallback)"; then
+  if [[ -z "${location}" ]] && network_is_possible_target "${SSID}" && saved_location="$(usen_local_portal_fallback)"; then
     location="${saved_location}"
     response_matches_target=1
     log "Captive probes did not expose a redirect on a target-like network. Using Tully's/USEN local portal fallback. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location}"
   fi
 
-  if [[ "${response_matches_target}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
+  if [[ "${response_matches_target}" != "1" ]] && ! network_is_possible_target "${SSID}"; then
     GENERIC_PORTAL=1
   elif [[ "${response_matches_target}" != "1" ]]; then
     log "Captive check failed on target-like Wi2 network but response did not match known portal markers. Trying portal flow anyway. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
@@ -797,7 +821,7 @@ if ! wait_for_captive_window 20; then
   exit 0
 fi
 
-if [[ "${PORTAL_DETECTED}" != "1" && "${WINDOW_LOOK_DONE}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
+if [[ "${PORTAL_DETECTED}" != "1" && "${WINDOW_LOOK_DONE}" != "1" ]] && ! network_is_possible_target "${SSID}"; then
   log "The sign-in window opened after the probes gave up. Taking another look. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
   open_portal_if_needed
   if [[ "${STOP_AFTER_PORTAL}" == "1" || "${DIRECT_ACCEPTED}" == "1" ]]; then
@@ -817,7 +841,7 @@ leave_window_to_owner() {
   exit 0
 }
 
-if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
+if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}"; then
   if access_helper_lacks_permission; then
     leave_window_to_owner "portal_window_needs_accessibility" \
       "Turn on Public WiFi Handler in Accessibility so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"
