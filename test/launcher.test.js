@@ -227,3 +227,74 @@ test("launcher leaves an unreadable sign-in window to the owner without blind cl
   assert.equal(readStatus(sandbox).result, "portal_window_unidentified");
   assert.equal(readCalls(sandbox).filter((call) => call.includes("Wi-Fi needs a hand")).length, 1);
 });
+
+function fakeAccessApp(sandbox) {
+  const app = path.join(sandbox.dir, "Annoying WiFi.app");
+  const executable = path.join(app, "Contents", "MacOS", "annoying-wifi-notifier");
+  fs.mkdirSync(path.dirname(executable), { recursive: true });
+  fs.writeFileSync(executable, Buffer.from([0xcf, 0xfa, 0xed, 0xfe]), { mode: 0o755 });
+  return { ANNOYING_WIFI_ACCESS_APP: app };
+}
+
+function accessHelperStub(answers) {
+  const cases = Object.entries(answers)
+    .map(([flag, answer]) => `  *${flag}*) [ -n "$out" ] && echo "${answer}" > "$out" ;;`)
+    .join("\n");
+  return `out=""; prev=""
+for arg in "$@"; do [ "$prev" = "--stdout" ] && out="$arg"; prev="$arg"; done
+case "$*" in
+${cases}
+esac
+exit 0`;
+}
+
+function pgrepOpensAfter(sandbox, failures) {
+  const counter = path.join(sandbox.dir, "pgrep-count");
+  return `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "${counter}"; [ "$n" -gt ${failures} ]`;
+}
+
+test("launcher reads the window address through the Annoying WiFi helper when it is trusted", async (t) => {
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  const sandbox = makeSandbox(t, { ...WINDOW_OPEN, open: accessHelperStub({ "--portal-url": `${server.origin}/portal/click-through` }) });
+  server.state.silentProbesUntil = Infinity;
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  const calls = readCalls(sandbox);
+  assert.ok(calls.some((call) => /^open -n -W -g --stdout .* --args --portal-url$/.test(call)), calls.join("\n"));
+  assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
+});
+
+test("launcher asks for Accessibility once when the helper is not trusted", async (t) => {
+  const sandbox = makeSandbox(t, { ...WINDOW_OPEN, open: accessHelperStub({ "--portal-url": "not_trusted", "--check-access": "not_trusted" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  const env = { ...QUICK_RETRY, ...fakeAccessApp(sandbox) };
+
+  const first = await runLauncher(sandbox, server, env);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(readStatus(sandbox).result, "portal_window_needs_accessibility");
+  const calls = readCalls(sandbox);
+  assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
+  assert.ok(calls.some((call) => call.includes("Turn on Annoying WiFi in Accessibility")), calls.join("\n"));
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.click-url"), "utf8"), /Privacy_Accessibility/);
+
+  await runLauncher(sandbox, server, env);
+  assert.equal(readCalls(sandbox).filter((call) => call.includes("Turn on Annoying WiFi")).length, 1);
+});
+
+test("launcher takes another look when the sign-in window opens after the probes gave up", async (t) => {
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  const sandbox = makeSandbox(t, { open: accessHelperStub({ "--portal-url": `${server.origin}/portal/click-through` }) });
+  fs.writeFileSync(path.join(sandbox.bin, "pgrep"), `#!/bin/sh\n${pgrepOpensAfter(sandbox, 4)}\n`, { mode: 0o755 });
+  server.state.silentProbesUntil = Infinity;
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "annoying-wifi.log"), "utf8"), /Taking another look/);
+});

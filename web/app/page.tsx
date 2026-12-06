@@ -36,8 +36,9 @@ export default function Home() {
             presses connect, stops if it asks for payment, a phone number, a
             password or an email, and saves the page whenever it fails. When
             the network is silent but Apple&apos;s sign-in window is open, it
-            retries, then reads the page address from that window (with
-            Accessibility permission) instead of clicking it blind. If the
+            retries, then reads the page address from that window instead of
+            clicking it blind; the installer asks macOS to let it do that, and
+            you only flip the switch. If the
             clicker gets stuck and you have set up a local model, a small
             on-device LLM reads the page and picks the next click, limited to the
             same rules. It never tries to beat a CAPTCHA: when a portal shows a
