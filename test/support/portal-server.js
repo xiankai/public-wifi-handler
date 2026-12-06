@@ -32,6 +32,7 @@ async function startPortalServer(scenario) {
     confirmed: 0,
     deliverMail: true,
     silentProbesUntil: 0,
+    redirectQuery: "",
   };
 
   function deliverMail(address) {
@@ -81,7 +82,7 @@ async function startPortalServer(scenario) {
         const body = url.pathname === "/example" ? "<h1>Example Domain</h1>" : SUCCESS_PAGE;
         return response.writeHead(200, { "Content-Type": "text/html" }).end(body);
       }
-      return response.writeHead(302, { Location: `${state.origin}/portal/${state.scenario}` }).end();
+      return response.writeHead(302, { Location: `${state.origin}/portal/${state.scenario}${state.redirectQuery}` }).end();
     }
 
     if (url.pathname.startsWith("/inbox/")) return serveInbox(request, url, response);

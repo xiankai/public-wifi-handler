@@ -351,3 +351,66 @@ test("launcher treats a tuned network name as a target without any IP range", as
   assert.equal(run.code, 0, run.stderr);
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /target-like Wi2 network/);
 });
+
+const WIFI_DEVICE = {
+  ...ROUTER,
+  networksetup: `[ "$1" = "-listallhardwareports" ] && printf 'Hardware Port: Wi-Fi\\nDevice: en0\\n'; exit 0`,
+  ifconfig: `printf '\\tether fa:36:15:ad:c8:77\\n\\tinet 192.168.150.167 netmask 0xffffff00\\n'`,
+};
+
+function networksFile(sandbox) {
+  return path.join(sandbox.dir, "data", "networks.tsv");
+}
+
+function seedNetwork(sandbox, key, template) {
+  fs.mkdirSync(path.dirname(networksFile(sandbox)), { recursive: true });
+  fs.writeFileSync(networksFile(sandbox), `${key}\t${template}\t1\n`);
+}
+
+test("launcher remembers the cleared portal per network name and router, without this visit's address", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.redirectQuery = "?mac=fa:36:15:ad:c8:77&ip=192.168.150.167";
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  const rows = fs.readFileSync(networksFile(sandbox), "utf8").trim().split("\n").map((line) => line.split("\t").slice(0, 2));
+  const template = `${server.origin}/portal/click-through?mac=__CLIENT_MAC__&ip=__CLIENT_IP__`;
+  assert.deepEqual(rows, [
+    ["ssid:cafe_Free_Wi-Fi", template],
+    ["router:5c:92:5e:e3:db:41", template],
+  ]);
+});
+
+test("launcher reuses the remembered portal with this visit's address when probes stay silent", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  seedNetwork(sandbox, "ssid:cafe_Free_Wi-Fi", `${server.origin}/portal/click-through?ip=__CLIENT_IP__`);
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.match(
+    fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"),
+    /Using the portal remembered for this network\. .*location=http:\/\/127\.0\.0\.1:\d+\/portal\/click-through\?ip=192\.168\.150\.167/,
+  );
+});
+
+test("launcher skips a remembered portal that does not answer and carries on as before", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  seedNetwork(sandbox, "router:5c:92:5e:e3:db:41", "http://127.0.0.1:9/portal");
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...fakeAccessApp(sandbox) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "no_portal_window");
+  const logFile = path.join(sandbox.logs, "public-wifi-handler.log");
+  const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "";
+  assert.doesNotMatch(log, /Using the portal remembered/);
+});

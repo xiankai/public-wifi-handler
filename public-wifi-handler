@@ -15,6 +15,7 @@ GENERIC_BACKOFF_FILE="${LOG_DIR}/public-wifi-handler.generic-backoff"
 DATA_DIR="${PUBLIC_WIFI_DATA_DIR:-${HOME}/Library/Application Support/public-wifi-handler}"
 RECIPE_DIR="${DATA_DIR}/recipes"
 ALIAS_FILE="${DATA_DIR}/aliases.json"
+NETWORKS_FILE="${DATA_DIR}/networks.tsv"
 LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/public-wifi-handler.last-inbox-top-up"
 SSID_CACHE_FILE="${LOG_DIR}/public-wifi-handler.ssid-cache"
 SSID_CACHE_SECONDS="${PUBLIC_WIFI_SSID_CACHE_SECONDS:-600}"
@@ -229,8 +230,8 @@ cached_ssid_for_router() {
 }
 
 current_ssid() {
-  local router ssid
-  router="$(current_router_mac)"
+  local router="${ROUTER_MAC:-}"
+  local ssid
   if ssid="$(cached_ssid_for_router "${router}")"; then
     print -r -- "${ssid}"
     return 0
@@ -247,6 +248,78 @@ current_wifi_ip() {
   device="$(wifi_device)"
   [[ -n "${device}" ]] || return 0
   ifconfig "${device}" 2>/dev/null | awk '$1 == "inet" { print $2; exit }'
+}
+
+current_client_mac() {
+  local device
+  device="$(wifi_device)"
+  [[ -n "${device}" ]] || return 0
+  ifconfig "${device}" 2>/dev/null | awk '$1 == "ether" { print $2; exit }'
+}
+
+portal_template() {
+  local template="$1"
+  if [[ -n "${CLIENT_MAC:-}" ]]; then
+    template="${template//${CLIENT_MAC}/__CLIENT_MAC__}"
+  fi
+  if [[ -n "${WIFI_IP:-}" ]]; then
+    template="${template//${WIFI_IP}/__CLIENT_IP__}"
+  fi
+  print -r -- "${template}"
+}
+
+fill_portal_template() {
+  local location="$1"
+  location="${location//__CLIENT_MAC__/${CLIENT_MAC:-}}"
+  location="${location//__CLIENT_IP__/${WIFI_IP:-}}"
+  print -r -- "${location}"
+}
+
+network_keys() {
+  if [[ -n "${SSID:-}" ]]; then
+    print -r -- "ssid:${SSID}"
+  fi
+  if [[ -n "${ROUTER_MAC:-}" ]]; then
+    print -r -- "router:${ROUTER_MAC}"
+  fi
+}
+
+remember_portal() {
+  local location="$1"
+  local template key
+  local -a keys
+  [[ -n "${location}" && "${location}" != "${CAPTIVE_CHECK_URL}" ]] || return 0
+  keys=("${(@f)$(network_keys)}")
+  [[ -n "${keys[1]:-}" ]] || return 0
+  template="$(portal_template "${location}")"
+  mkdir -p "${NETWORKS_FILE:h}"
+  {
+    if [[ -f "${NETWORKS_FILE}" ]]; then
+      REPLACED_KEYS="${(pj:\n:)keys}" awk -F '\t' 'BEGIN { n = split(ENVIRON["REPLACED_KEYS"], list, "\n"); for (i = 1; i <= n; i++) skip[list[i]] = 1 } !($1 in skip)' "${NETWORKS_FILE}"
+    fi
+    for key in "${keys[@]}"; do
+      print -r -- "${key}"$'\t'"${template}"$'\t'"$(date +%s)"
+    done
+  } > "${NETWORKS_FILE}.tmp"
+  mv "${NETWORKS_FILE}.tmp" "${NETWORKS_FILE}"
+}
+
+remembered_portal() {
+  local key template
+  [[ -f "${NETWORKS_FILE}" ]] || return 1
+  for key in "${(@f)$(network_keys)}"; do
+    [[ -n "${key}" ]] || continue
+    template="$(awk -F '\t' -v key="${key}" '$1 == key { print $2; exit }' "${NETWORKS_FILE}")"
+    if [[ -n "${template}" ]]; then
+      fill_portal_template "${template}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+portal_answers() {
+  curl --silent --output /dev/null --connect-timeout 3 --max-time 8 "$1" >/dev/null 2>&1
 }
 
 ssid_is_target() {
@@ -352,6 +425,7 @@ usen_direct_accept() {
     if online_check_success; then
       DIRECT_ACCEPTED=1
       write_status "usen_api_success" "${location}"
+      remember_portal "${location}"
       notify success
       return 0
     fi
@@ -589,7 +663,7 @@ generic_portal_failed() {
 }
 
 open_portal_if_needed() {
-  local response_headers response_body location pattern response_matches_target response_available saved_location capture_run_dir window_location
+  local response_headers response_body location pattern response_matches_target response_available saved_location capture_run_dir window_location remembered_location
   response_headers="$(mktemp -t public-wifi-handler-headers.XXXXXX)"
   response_body="$(mktemp -t public-wifi-handler-body.XXXXXX)"
   pattern="$(target_regex)"
@@ -604,6 +678,13 @@ open_portal_if_needed() {
       location="${saved_location}"
       response_matches_target=1
       log "Captive probes did not return a response on a target-like network. Using Tully's/USEN local portal fallback. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location}"
+    elif remembered_location="$(remembered_portal)" && portal_answers "${remembered_location}"; then
+      location="${remembered_location}"
+      response_available=1
+      if print -r -- "${location}" | grep -Eiq "${pattern}"; then
+        response_matches_target=1
+      fi
+      log "Captive probes did not return a response. Using the portal remembered for this network. ssid=${SSID:-unknown} router=${ROUTER_MAC:-unknown} location=${location}"
     elif retry_probes_while_window_open; then
       log "Captive probes answered on retry. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
     elif captive_window_is_running && window_location="$(portal_window_url)"; then
@@ -684,6 +765,7 @@ open_portal_if_needed() {
         else
           write_status "browser_accept_success" "${location}"
         fi
+        remember_portal "${location}"
         notify success
         rm -f "${response_headers}" "${response_body}"
         return 0
@@ -721,6 +803,7 @@ open_portal_if_needed() {
       DIRECT_ACCEPTED=1
       log "Direct login cleared captive portal. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
       write_status "direct_login_success" "${location}"
+      remember_portal "${location}"
       notify success
       rm -f "${response_headers}" "${response_body}"
       return 0
@@ -785,8 +868,10 @@ top_up_inbox_alias_if_due() {
   return 0
 }
 
+ROUTER_MAC="$(current_router_mac || true)"
 SSID="$(current_ssid || true)"
 WIFI_IP="$(current_wifi_ip || true)"
+CLIENT_MAC="$(current_client_mac || true)"
 load_config
 PUBLIC_WIFI_BIRTH_YEAR="${PUBLIC_WIFI_BIRTH_YEAR:-1990}"
 PUBLIC_WIFI_GENDER="${PUBLIC_WIFI_GENDER:-Male}"
@@ -1018,6 +1103,7 @@ case "${RESULT}" in
     if online_check_success; then
       log "Native captive popup cleared Wi2 captive portal. ssid=${SSID:-unknown} browser_result=${BROWSER_RESULT}"
       write_status "native_popup_success" "browser_result=${BROWSER_RESULT}"
+      remember_portal "${PORTAL_LOCATION}"
       notify success
     else
       log "Native captive popup clicked Wi2 captive portal but captive check still fails. ssid=${SSID:-unknown} browser_result=${BROWSER_RESULT}"
