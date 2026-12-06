@@ -1,6 +1,6 @@
 # public-wifi-handler
 
-Forked from [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi). Installing over an annoying-wifi install moves its settings, recipes and inbox aliases across.
+Forked from [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi). Installing over an annoying-wifi install moves its settings, recipes and inbox aliases across. The app's identity changes with the name, so macOS asks once more for Accessibility: turn on **Public WiFi Handler** when it does.
 
 macOS LaunchAgent scripts for automatically accepting captive portals. DOUTOR, Starbucks, and Tully's/USEN have tuned flows; any other portal gets a generic clicker.
 

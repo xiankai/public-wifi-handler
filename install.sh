@@ -20,13 +20,12 @@ move_if_new_missing() {
 }
 
 migrate_legacy_config() {
-  local legacy_config="${HOME}/.config/annoying-wifi/config"
-  [[ -f "${legacy_config}" && ! -e "${CONFIG_FILE}" ]] || return 0
-  mkdir -p "${CONFIG_FILE:h}"
-  cp -p "${legacy_config}" "${CONFIG_FILE}"
+  local legacy_dir="${HOME}/.config/annoying-wifi"
+  [[ -d "${legacy_dir}" && ! -e "${CONFIG_FILE:h}" ]] || return 0
+  move_if_new_missing "${legacy_dir}" "${CONFIG_FILE:h}"
+  [[ -f "${CONFIG_FILE}" ]] || return 0
   sed -i '' -e 's/ANNOYING_WIFI_/PUBLIC_WIFI_/g' -e 's#/annoying-wifi/#/public-wifi-handler/#g' "${CONFIG_FILE}"
-  rm -rf "${legacy_config:h}"
-  echo "Moved the annoying-wifi config to ${CONFIG_FILE} and renamed its settings to PUBLIC_WIFI_*."
+  echo "Renamed the settings in ${CONFIG_FILE} to PUBLIC_WIFI_*."
 }
 
 migrate_from_annoying_wifi() {
