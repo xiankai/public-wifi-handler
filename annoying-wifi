@@ -25,6 +25,8 @@ CAPTIVE_CHECK_URL="${ANNOYING_WIFI_CAPTIVE_CHECK_URL:-http://captive.apple.com/h
 GENERAL_CHECK_URL="${ANNOYING_WIFI_GENERAL_CHECK_URL:-http://example.com/}"
 GSTATIC_CHECK_URL="${ANNOYING_WIFI_GSTATIC_CHECK_URL:-http://connectivitycheck.gstatic.com/generate_204}"
 CAPTIVE_PROBE_URLS=("${CAPTIVE_CHECK_URL}" "${GENERAL_CHECK_URL}" "${GSTATIC_CHECK_URL}")
+PROBE_RETRY_SECONDS="${ANNOYING_WIFI_PROBE_RETRY_SECONDS:-45}"
+PROBE_RETRY_INTERVAL="${ANNOYING_WIFI_PROBE_RETRY_INTERVAL:-5}"
 DEFAULT_USEN_LOCAL_PORTAL="http://10.1.1.100:41873/captive/?url=captive.apple.com/hotspot-detect.html"
 BROWSER_ACCEPT_HELPER="${APP_DIR}/annoying-wifi-browser-accept.js"
 PORTAL_DETECTED=0
@@ -351,6 +353,89 @@ wait_for_captive_window() {
   captive_window_is_running
 }
 
+run_captive_probes() {
+  local connect_timeout="$1"
+  local max_time="$2"
+  local probe_url
+  for probe_url in "${CAPTIVE_PROBE_URLS[@]}"; do
+    : > "${response_headers}"
+    : > "${response_body}"
+    if ! curl --silent --show-error --connect-timeout "${connect_timeout}" --max-time "${max_time}" \
+      --dump-header "${response_headers}" \
+      --output "${response_body}" \
+      "${probe_url}" >/dev/null 2>&1; then
+      continue
+    fi
+
+    response_available=1
+    if grep -Eiq "${pattern}" "${response_headers}" "${response_body}"; then
+      response_matches_target=1
+    fi
+
+    location="$(awk 'tolower($1) == "location:" { sub(/\r$/, "", $2); print $2; exit }' "${response_headers}")"
+    if [[ "${response_matches_target}" == "1" || -n "${location}" ]]; then
+      break
+    fi
+  done
+}
+
+retry_probes_while_window_open() {
+  local deadline=$((SECONDS + PROBE_RETRY_SECONDS))
+  captive_window_is_running || return 1
+  log "Captive probes got no response while the sign-in window is open. Retrying for up to ${PROBE_RETRY_SECONDS}s. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+  while (( SECONDS < deadline )); do
+    sleep "${PROBE_RETRY_INTERVAL}"
+    run_captive_probes 5 12
+    [[ "${response_available}" == "1" ]] && return 0
+  done
+  return 1
+}
+
+portal_window_url() {
+  local output
+  if ! output="$(osascript 2>&1 <<'APPLESCRIPT'
+on webAreaURL(uiElement)
+  tell application "System Events"
+    try
+      if role of uiElement is "AXWebArea" then return (value of attribute "AXURL" of uiElement) as text
+    end try
+    repeat with child in (UI elements of uiElement)
+      set found to my webAreaURL(child)
+      if found is not "" then return found
+    end repeat
+  end tell
+  return ""
+end webAreaURL
+
+tell application "System Events"
+  repeat with processName in {"Captive Network Assistant", "CaptiveNetworkAssistant"}
+    if exists process (processName as text) then
+      repeat with windowRef in windows of process (processName as text)
+        set found to my webAreaURL(windowRef)
+        if found is not "" then return found
+      end repeat
+    end if
+  end repeat
+end tell
+return ""
+APPLESCRIPT
+)"; then
+    if print -r -- "${output}" | grep -q -- "-25211"; then
+      log "Cannot read the sign-in window's address without Accessibility permission. ssid=${SSID:-unknown}"
+    else
+      log "Could not read the sign-in window's address. ssid=${SSID:-unknown} error=$(print -r -- "${output}" | tr '\n' ' ' | cut -c 1-240)"
+    fi
+    return 1
+  fi
+  output="$(print -r -- "${output}" | head -n 1)"
+  [[ "${output}" == http://* || "${output}" == https://* ]] || return 1
+  print -r -- "${output}"
+}
+
+previous_status_result() {
+  awk -F= '$1 == "result" { print $2; exit }' "${STATUS_FILE}" 2>/dev/null || true
+}
+
 open_native_portal() {
   local location="$1"
   open -b "com.apple.CaptiveNetworkAssistant" "${location}" >/dev/null 2>&1 \
@@ -429,7 +514,7 @@ generic_portal_failed() {
 }
 
 open_portal_if_needed() {
-  local response_headers response_body location pattern response_matches_target probe_url response_available saved_location capture_run_dir
+  local response_headers response_body location pattern response_matches_target response_available saved_location capture_run_dir window_location
   response_headers="$(mktemp -t annoying-wifi-headers.XXXXXX)"
   response_body="$(mktemp -t annoying-wifi-body.XXXXXX)"
   pattern="$(target_regex)"
@@ -437,32 +522,22 @@ open_portal_if_needed() {
   response_available=0
   response_matches_target=0
 
-  for probe_url in "${CAPTIVE_PROBE_URLS[@]}"; do
-    : > "${response_headers}"
-    : > "${response_body}"
-    if ! curl --silent --show-error --connect-timeout 3 --max-time 8 \
-      --dump-header "${response_headers}" \
-      --output "${response_body}" \
-      "${probe_url}" >/dev/null 2>&1; then
-      continue
-    fi
-
-    response_available=1
-    if grep -Eiq "${pattern}" "${response_headers}" "${response_body}"; then
-      response_matches_target=1
-    fi
-
-    location="$(awk 'tolower($1) == "location:" { sub(/\r$/, "", $2); print $2; exit }' "${response_headers}")"
-    if [[ "${response_matches_target}" == "1" || -n "${location}" ]]; then
-      break
-    fi
-  done
+  run_captive_probes 3 8
 
   if [[ "${response_available}" != "1" ]]; then
     if network_is_possible_target "${SSID}" "${WIFI_IP}" && saved_location="$(usen_local_portal_fallback)"; then
       location="${saved_location}"
       response_matches_target=1
       log "Captive probes did not return a response on a target-like network. Using Tully's/USEN local portal fallback. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location}"
+    elif retry_probes_while_window_open; then
+      log "Captive probes answered on retry. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+    elif captive_window_is_running && window_location="$(portal_window_url)"; then
+      location="${window_location}"
+      response_available=1
+      if print -r -- "${location}" | grep -Eiq "${pattern}"; then
+        response_matches_target=1
+      fi
+      log "Read the portal address from the sign-in window. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location}"
     else
       rm -f "${response_headers}" "${response_body}"
       return 0
@@ -668,6 +743,15 @@ if ! wait_for_captive_window 20; then
   else
     write_status "no_portal_window"
   fi
+  exit 0
+fi
+
+if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}" "${WIFI_IP}"; then
+  log "The sign-in window is open, but the portal could not be identified. Leaving it to the owner. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+  if [[ "$(previous_status_result)" != "portal_window_unidentified" ]]; then
+    notify fail "Couldn't read this portal. Finish it in Apple's sign-in window."
+  fi
+  write_status "portal_window_unidentified"
   exit 0
 fi
 
