@@ -83,6 +83,19 @@ else
   exit 1
 fi
 
+LOG_LINKS_DIR="${ROOT_DIR}/logs"
+DATA_DIR="${HOME}/Library/Application Support/annoying-wifi"
+mkdir -p "${LOG_LINKS_DIR}"
+for target in \
+  "${HOME}/Library/Logs/annoying-wifi.log" \
+  "${HOME}/Library/Logs/annoying-wifi.status" \
+  "${HOME}/Library/Logs/annoying-wifi.last-browser-result.json" \
+  "${HOME}/Library/Logs/annoying-wifi-captures" \
+  "${DATA_DIR}/recipes" \
+  "${DATA_DIR}/aliases.json"; do
+  ln -sfn "${target}" "${LOG_LINKS_DIR}/${target:t}"
+done
+
 cat > "${PLIST}" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
