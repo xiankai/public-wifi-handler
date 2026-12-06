@@ -5,7 +5,7 @@ const { execFile } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const PORTALS = path.join(ROOT, "test", "fixtures", "portals");
-const HELPER = path.join(ROOT, "annoying-wifi-browser-accept.js");
+const HELPER = path.join(ROOT, "public-wifi-handler-browser-accept.js");
 const SUCCESS_PAGE = "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>";
 
 function readBody(request) {
@@ -153,13 +153,13 @@ function runHelper(url, env = {}) {
       {
         env: {
           ...process.env,
-          ANNOYING_WIFI_SETTLE_MS: "200",
-          ANNOYING_WIFI_VERIFY_TIMEOUT_MS: "2000",
-          ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
-          ANNOYING_WIFI_HANDOFF_HEADLESS: "1",
-          ANNOYING_WIFI_NOTIFY_COMMAND: "",
-          ANNOYING_WIFI_INBOX_KEYCHAIN_SERVICE: "",
-          ANNOYING_WIFI_INBOX_TOKEN: "",
+          PUBLIC_WIFI_SETTLE_MS: "200",
+          PUBLIC_WIFI_VERIFY_TIMEOUT_MS: "2000",
+          PUBLIC_WIFI_FIRST_ACTION_TIMEOUT_MS: "3000",
+          PUBLIC_WIFI_HANDOFF_HEADLESS: "1",
+          PUBLIC_WIFI_NOTIFY_COMMAND: "",
+          PUBLIC_WIFI_INBOX_KEYCHAIN_SERVICE: "",
+          PUBLIC_WIFI_INBOX_TOKEN: "",
           ...env,
         },
         timeout: 60000,

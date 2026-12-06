@@ -11,8 +11,8 @@ async function runScenario(t, scenario, env = {}) {
   const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "portal-capture-"));
   t.after(() => fs.rmSync(captureDir, { recursive: true, force: true }));
   const run = await runHelper(server.captiveUrl, {
-    ANNOYING_WIFI_CAPTURE_DIR: captureDir,
-    ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
+    PUBLIC_WIFI_CAPTURE_DIR: captureDir,
+    PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
     ...env,
   });
   return { ...run, server, captureDir, captures: fs.readdirSync(captureDir).sort() };
@@ -35,7 +35,7 @@ test("two-step portal: clicks Connect then Accept", async (t) => {
 });
 
 test("Japanese demographics portal: fills birth year and gender from the profile", async (t) => {
-  const run = await runScenario(t, "demographics-ja", { ANNOYING_WIFI_BIRTH_YEAR: "1995", ANNOYING_WIFI_GENDER: "Female" });
+  const run = await runScenario(t, "demographics-ja", { PUBLIC_WIFI_BIRTH_YEAR: "1995", PUBLIC_WIFI_GENDER: "Female" });
   assert.equal(run.code, 0, run.stdout + run.stderr);
   assert.deepEqual(run.server.state.submissions, [{ birth: "1995", gender: "f", agree: "1" }]);
   assert.deepEqual(run.result.clicked, ["同意して接続"]);
@@ -111,8 +111,8 @@ test("unreachable portal: reports an error with the network failure text", async
   const server = await startPortalServer("no-button");
   await server.close();
   const run = await runHelper(server.captiveUrl, {
-    ANNOYING_WIFI_CAPTURE_DIR: captureDir,
-    ANNOYING_WIFI_NAVIGATION_TIMEOUT_MS: "3000",
+    PUBLIC_WIFI_CAPTURE_DIR: captureDir,
+    PUBLIC_WIFI_NAVIGATION_TIMEOUT_MS: "3000",
   });
   assert.equal(run.code, 1);
   assert.equal(run.result.result, "error");
@@ -129,7 +129,7 @@ test("bot check: hands the page to a visible browser, then clears the portal onc
 });
 
 test("bot check nobody solves: stops after the handoff wait without submitting", async (t) => {
-  const run = await runScenario(t, "bot-check-stuck", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "2000" });
+  const run = await runScenario(t, "bot-check-stuck", { PUBLIC_WIFI_HANDOFF_TIMEOUT_MS: "2000" });
   assert.equal(run.code, 3, run.stdout + run.stderr);
   assert.equal(run.result.blocker, "bot_check");
   assert.equal(run.result.handoff, "timed_out");
@@ -137,7 +137,7 @@ test("bot check nobody solves: stops after the handoff wait without submitting",
 });
 
 test("invisible reCAPTCHA badge is not a bot check: clicks through without a handoff", async (t) => {
-  const run = await runScenario(t, "invisible-recaptcha", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "2000" });
+  const run = await runScenario(t, "invisible-recaptcha", { PUBLIC_WIFI_HANDOFF_TIMEOUT_MS: "2000" });
   assert.equal(run.code, 0, run.stdout + run.stderr);
   assert.equal(run.result.handoff, undefined);
   assert.deepEqual(run.server.state.submissions, [{ "g-recaptcha-response": "", terms: "yes" }]);
@@ -149,9 +149,9 @@ test("bot check the owner gets past some other way: ends the wait once the netwo
   const clickUrlFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "click-url-")), "click-url");
   fs.writeFileSync(clickUrlFile, "http://portal.example/");
   const running = runHelper(server.captiveUrl, {
-    ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
-    ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "20000",
-    ANNOYING_WIFI_CLICK_URL_FILE: clickUrlFile,
+    PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
+    PUBLIC_WIFI_HANDOFF_TIMEOUT_MS: "20000",
+    PUBLIC_WIFI_CLICK_URL_FILE: clickUrlFile,
   });
   const goOnline = setTimeout(() => {
     server.state.online = true;
@@ -165,7 +165,7 @@ test("bot check the owner gets past some other way: ends the wait once the netwo
 });
 
 test("bot check with the handoff turned off: stops at once", async (t) => {
-  const run = await runScenario(t, "bot-check-stuck", { ANNOYING_WIFI_HANDOFF_TIMEOUT_MS: "0" });
+  const run = await runScenario(t, "bot-check-stuck", { PUBLIC_WIFI_HANDOFF_TIMEOUT_MS: "0" });
   assert.equal(run.code, 3, run.stdout + run.stderr);
   assert.equal(run.result.blocker, "bot_check");
   assert.equal(run.result.handoff, undefined);

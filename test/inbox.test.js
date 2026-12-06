@@ -54,20 +54,20 @@ async function emailPortal(t, scenario = "email-confirm") {
     return ["click", { ref: ref("登録する") }];
   };
   const env = {
-    ANNOYING_WIFI_RECIPE_DIR: recipeDir,
-    ANNOYING_WIFI_INBOX_URL: `${server.origin}/inbox`,
-    ANNOYING_WIFI_INBOX_TOKEN: "test-token",
-    ANNOYING_WIFI_INBOX_WAIT_MS: "4000",
+    PUBLIC_WIFI_RECIPE_DIR: recipeDir,
+    PUBLIC_WIFI_INBOX_URL: `${server.origin}/inbox`,
+    PUBLIC_WIFI_INBOX_TOKEN: "test-token",
+    PUBLIC_WIFI_INBOX_WAIT_MS: "4000",
   };
   const run = async (extra = {}) => {
     server.state.online = false;
     server.state.submissions = [];
     server.state.llmPrompts = [];
     return runHelper(server.captiveUrl, {
-      ANNOYING_WIFI_CAPTURE_DIR: tempDir(t, "capture-"),
-      ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
-      ANNOYING_WIFI_LLM_URL: `${server.origin}/v1`,
-      ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "1500",
+      PUBLIC_WIFI_CAPTURE_DIR: tempDir(t, "capture-"),
+      PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
+      PUBLIC_WIFI_LLM_URL: `${server.origin}/v1`,
+      PUBLIC_WIFI_FIRST_ACTION_TIMEOUT_MS: "1500",
       ...env,
       ...extra,
     });

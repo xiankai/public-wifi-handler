@@ -2,29 +2,74 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-LABEL="com.${USER}.annoying-wifi"
+LABEL="com.${USER}.public-wifi-handler"
 PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
-APP_DIR="${HOME}/.local/share/annoying-wifi"
+APP_DIR="${HOME}/.local/share/public-wifi-handler"
+DATA_DIR="${HOME}/Library/Application Support/public-wifi-handler"
+CONFIG_FILE="${HOME}/.config/public-wifi-handler/config"
+LEGACY_LABEL="com.${USER}.annoying-wifi"
+LEGACY_SENDER_ID="com.${USER}.annoyingwifi"
+
+move_if_new_missing() {
+  local from="$1"
+  local to="$2"
+  [[ -e "${from}" && ! -e "${to}" ]] || return 0
+  mkdir -p "${to:h}"
+  mv "${from}" "${to}"
+  echo "Moved ${from} to ${to}."
+}
+
+migrate_legacy_config() {
+  local legacy_dir="${HOME}/.config/annoying-wifi"
+  [[ -d "${legacy_dir}" && ! -e "${CONFIG_FILE:h}" ]] || return 0
+  move_if_new_missing "${legacy_dir}" "${CONFIG_FILE:h}"
+  [[ -f "${CONFIG_FILE}" ]] || return 0
+  sed -i '' -e 's/ANNOYING_WIFI_/PUBLIC_WIFI_/g' -e 's#/annoying-wifi/#/public-wifi-handler/#g' "${CONFIG_FILE}"
+  echo "Renamed the settings in ${CONFIG_FILE} to PUBLIC_WIFI_*."
+}
+
+migrate_from_annoying_wifi() {
+  local legacy_plist="${HOME}/Library/LaunchAgents/${LEGACY_LABEL}.plist"
+  local log
+  if [[ -f "${legacy_plist}" ]]; then
+    launchctl bootout "gui/$(id -u)" "${legacy_plist}" >/dev/null 2>&1 || true
+    rm -f "${legacy_plist}"
+    echo "Stopped the old annoying-wifi LaunchAgent."
+  fi
+  move_if_new_missing "${HOME}/Library/Application Support/annoying-wifi" "${DATA_DIR}"
+  migrate_legacy_config
+  for log in "${HOME}"/Library/Logs/annoying-wifi[.-]*(N); do
+    move_if_new_missing "${log}" "${log:h}/public-wifi-handler${${log:t}#annoying-wifi}"
+  done
+  rm -f "${HOME}/.local/bin/annoying-wifi" "${ROOT_DIR}"/logs/annoying-wifi[.-]*(N)
+  if [[ -d "${HOME}/.local/share/annoying-wifi" ]]; then
+    rm -rf "${HOME}/.local/share/annoying-wifi"
+    tccutil reset Accessibility "${LEGACY_SENDER_ID}" >/dev/null 2>&1 || true
+    echo "Removed the old Annoying WiFi.app and its Accessibility entry."
+  fi
+}
+
+migrate_from_annoying_wifi
 
 mkdir -p "${HOME}/.local/bin"
 mkdir -p "${APP_DIR}"
 mkdir -p "${HOME}/Library/LaunchAgents"
 mkdir -p "${HOME}/Library/Logs"
 
-cp "${ROOT_DIR}/annoying-wifi" "${HOME}/.local/bin/annoying-wifi"
-cp "${ROOT_DIR}/annoying-wifi-browser-accept.js" "${APP_DIR}/annoying-wifi-browser-accept.js"
+cp "${ROOT_DIR}/public-wifi-handler" "${HOME}/.local/bin/public-wifi-handler"
+cp "${ROOT_DIR}/public-wifi-handler-browser-accept.js" "${APP_DIR}/public-wifi-handler-browser-accept.js"
 rm -rf "${APP_DIR}/lib"
 cp -R "${ROOT_DIR}/lib" "${APP_DIR}/lib"
 cp "${ROOT_DIR}/package.json" "${APP_DIR}/package.json"
-chmod +x "${HOME}/.local/bin/annoying-wifi"
-chmod +x "${APP_DIR}/annoying-wifi-browser-accept.js"
+chmod +x "${HOME}/.local/bin/public-wifi-handler"
+chmod +x "${APP_DIR}/public-wifi-handler-browser-accept.js"
 
-SENDER_ID="com.${USER}.annoyingwifi"
-APP_BUNDLE="${APP_DIR}/Annoying WiFi.app"
+SENDER_ID="com.${USER}.publicwifihandler"
+APP_BUNDLE="${APP_DIR}/Public WiFi Handler.app"
 CONTENTS="${APP_BUNDLE}/Contents"
-APP_EXECUTABLE="${CONTENTS}/MacOS/annoying-wifi-notifier"
+APP_EXECUTABLE="${CONTENTS}/MacOS/PublicWiFiHandler"
 APP_STAMP_FILE="${APP_DIR}/app-bundle.stamp"
-HELPER_SOURCE="${ROOT_DIR}/helper/AnnoyingWiFi.swift"
+HELPER_SOURCE="${ROOT_DIR}/helper/PublicWiFiHandler.swift"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Support/lsregister"
 
 app_info_plist() {
@@ -33,13 +78,13 @@ app_info_plist() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Annoying WiFi</string>
-  <key>CFBundleDisplayName</key><string>Annoying WiFi</string>
+  <key>CFBundleName</key><string>Public WiFi Handler</string>
+  <key>CFBundleDisplayName</key><string>Public WiFi Handler</string>
   <key>CFBundleIdentifier</key><string>${SENDER_ID}</string>
   <key>CFBundleVersion</key><string>1.0</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleExecutable</key><string>annoying-wifi-notifier</string>
+  <key>CFBundleExecutable</key><string>PublicWiFiHandler</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
@@ -59,7 +104,7 @@ app_bundle_stamp() {
 write_click_handler_script() {
   cat > "${APP_EXECUTABLE}" <<'EOF'
 #!/bin/sh
-url=$(cat "${HOME}/Library/Logs/annoying-wifi.click-url" 2>/dev/null)
+url=$(cat "${HOME}/Library/Logs/public-wifi-handler.click-url" 2>/dev/null)
 [ -n "${url}" ] && open "${url}"
 exit 0
 EOF
@@ -87,16 +132,16 @@ build_app_bundle() {
   write_app_icon
   if ! command -v swiftc >/dev/null 2>&1; then
     write_click_handler_script
-    echo "swiftc is missing, so Annoying WiFi.app has no Accessibility helper. Install the Xcode Command Line Tools and rerun." >&2
+    echo "swiftc is missing, so Public WiFi Handler.app has no Accessibility helper. Install the Xcode Command Line Tools and rerun." >&2
     return 1
   fi
   if ! swiftc -O -o "${APP_EXECUTABLE}" "${HELPER_SOURCE}"; then
     write_click_handler_script
-    echo "Compiling the Accessibility helper failed, so Annoying WiFi.app has none. Fix the error above and rerun." >&2
+    echo "Compiling the Accessibility helper failed, so Public WiFi Handler.app has none. Fix the error above and rerun." >&2
     return 1
   fi
   codesign --force --sign - --identifier "${SENDER_ID}" "${APP_BUNDLE}" >/dev/null 2>&1
-  echo "Built Annoying WiFi.app with its Accessibility helper."
+  echo "Built Public WiFi Handler.app with its Accessibility helper."
 }
 
 APP_STAMP="$(app_bundle_stamp)"
@@ -112,7 +157,7 @@ fi
 request_accessibility() {
   file "${APP_EXECUTABLE}" | grep -q "Mach-O" || return 0
   local answer_file answer
-  answer_file="$(mktemp -t annoying-wifi-access.XXXXXX)"
+  answer_file="$(mktemp -t public-wifi-handler-access.XXXXXX)"
   open -n -W -g --stdout "${answer_file}" "${APP_BUNDLE}" --args --request-access >/dev/null 2>&1 || true
   repeat 30; do
     [[ -s "${answer_file}" ]] && break
@@ -121,10 +166,10 @@ request_accessibility() {
   answer="$(head -n 1 "${answer_file}")"
   rm -f "${answer_file}"
   if [[ "${answer}" == "trusted" ]]; then
-    echo "Annoying WiFi already has Accessibility permission."
+    echo "Public WiFi Handler already has Accessibility permission."
   else
-    echo "macOS is asking to let Annoying WiFi use accessibility features, so it can read the portal address from Apple's Wi-Fi sign-in window."
-    echo "Click Open System Settings and turn on Annoying WiFi. Nothing else is needed."
+    echo "macOS is asking to let Public WiFi Handler use accessibility features, so it can read the portal address from Apple's Wi-Fi sign-in window."
+    echo "Click Open System Settings and turn on Public WiFi Handler. Nothing else is needed."
   fi
 }
 
@@ -137,13 +182,12 @@ else
 fi
 
 LOG_LINKS_DIR="${ROOT_DIR}/logs"
-DATA_DIR="${HOME}/Library/Application Support/annoying-wifi"
 mkdir -p "${LOG_LINKS_DIR}"
 for target in \
-  "${HOME}/Library/Logs/annoying-wifi.log" \
-  "${HOME}/Library/Logs/annoying-wifi.status" \
-  "${HOME}/Library/Logs/annoying-wifi.last-browser-result.json" \
-  "${HOME}/Library/Logs/annoying-wifi-captures" \
+  "${HOME}/Library/Logs/public-wifi-handler.log" \
+  "${HOME}/Library/Logs/public-wifi-handler.status" \
+  "${HOME}/Library/Logs/public-wifi-handler.last-browser-result.json" \
+  "${HOME}/Library/Logs/public-wifi-handler-captures" \
   "${DATA_DIR}/recipes" \
   "${DATA_DIR}/aliases.json"; do
   ln -sfn "${target}" "${LOG_LINKS_DIR}/${target:t}"
@@ -158,16 +202,16 @@ cat > "${PLIST}" <<EOF
   <string>${LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${HOME}/.local/bin/annoying-wifi</string>
+    <string>${HOME}/.local/bin/public-wifi-handler</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
   <key>StartInterval</key>
   <integer>30</integer>
   <key>StandardOutPath</key>
-  <string>${HOME}/Library/Logs/annoying-wifi.out.log</string>
+  <string>${HOME}/Library/Logs/public-wifi-handler.out.log</string>
   <key>StandardErrorPath</key>
-  <string>${HOME}/Library/Logs/annoying-wifi.err.log</string>
+  <string>${HOME}/Library/Logs/public-wifi-handler.err.log</string>
 </dict>
 </plist>
 EOF
@@ -178,4 +222,4 @@ launchctl bootstrap "gui/$(id -u)" "${PLIST}"
 launchctl kickstart -k "gui/$(id -u)/${LABEL}"
 
 request_accessibility
-cat "${HOME}/Library/Logs/annoying-wifi.status" 2>/dev/null || true
+cat "${HOME}/Library/Logs/public-wifi-handler.status" 2>/dev/null || true

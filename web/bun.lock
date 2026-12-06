@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "annoying-wifi-web",
+      "name": "public-wifi-handler-web",
       "dependencies": {
         "next": "16.2.4",
         "react": "19.2.5",

@@ -71,11 +71,11 @@ async function agentPortal(t, scenario, model) {
     server.state.submissions = [];
     server.state.llmPrompts = [];
     return runHelper(server.captiveUrl, {
-      ANNOYING_WIFI_CAPTURE_DIR: tempDir(t, "capture-"),
-      ANNOYING_WIFI_VERIFY_URL: server.captiveUrl,
-      ANNOYING_WIFI_RECIPE_DIR: recipeDir,
-      ANNOYING_WIFI_LLM_URL: `${server.origin}/v1`,
-      ANNOYING_WIFI_FIRST_ACTION_TIMEOUT_MS: "1500",
+      PUBLIC_WIFI_CAPTURE_DIR: tempDir(t, "capture-"),
+      PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
+      PUBLIC_WIFI_RECIPE_DIR: recipeDir,
+      PUBLIC_WIFI_LLM_URL: `${server.origin}/v1`,
+      PUBLIC_WIFI_FIRST_ACTION_TIMEOUT_MS: "1500",
       ...env,
     });
   };
@@ -131,7 +131,7 @@ test("an email portal stops before the model is asked", async (t) => {
 test("an unreachable model endpoint falls back to the generic result quickly", async (t) => {
   const portal = await agentPortal(t, "go-online", freeWifiModel);
   const started = Date.now();
-  const run = await portal.run({ ANNOYING_WIFI_LLM_URL: "http://127.0.0.1:9/v1" });
+  const run = await portal.run({ PUBLIC_WIFI_LLM_URL: "http://127.0.0.1:9/v1" });
   assert.equal(run.code, 2, run.stdout + run.stderr);
   assert.equal(run.result.agent, "unavailable");
   assert.match(run.result.agentReason, /no model endpoint/);
@@ -140,7 +140,7 @@ test("an unreachable model endpoint falls back to the generic result quickly", a
 
 test("a model file that will not start is reported as unavailable", async (t) => {
   const portal = await agentPortal(t, "go-online", freeWifiModel);
-  const run = await portal.run({ ANNOYING_WIFI_LLM_URL: "", ANNOYING_WIFI_LLM_MODEL_PATH: "/nonexistent.gguf", ANNOYING_WIFI_LLAMA_SERVER: "/usr/bin/false" });
+  const run = await portal.run({ PUBLIC_WIFI_LLM_URL: "", PUBLIC_WIFI_LLM_MODEL_PATH: "/nonexistent.gguf", PUBLIC_WIFI_LLAMA_SERVER: "/usr/bin/false" });
   assert.equal(run.code, 2, run.stdout + run.stderr);
   assert.equal(run.result.agent, "unavailable");
   assert.match(run.result.agentReason, /did not start/);

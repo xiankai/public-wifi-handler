@@ -3,7 +3,7 @@ import ApplicationServices
 
 let captiveBundleIDs = ["com.apple.CaptiveNetworkAssistant"]
 let clickURLFile = FileManager.default.homeDirectoryForCurrentUser
-  .appendingPathComponent("Library/Logs/annoying-wifi.click-url")
+  .appendingPathComponent("Library/Logs/public-wifi-handler.click-url")
 
 func isTrusted(prompting: Bool) -> Bool {
   let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
