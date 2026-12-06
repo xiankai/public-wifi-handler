@@ -4,13 +4,13 @@
 
 A fork of [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi), extended into a general-purpose portal handler.
 
-- **Tuned flows** for DOUTOR, Starbucks (Wi2) and Tully's/USEN in Japan.
+- **Tuned flows** for DOUTOR, Starbucks (Wi2) and Tully's/USEN in Japan: `DOUTOR_FREE_Wi-Fi`, `at_STARBUCKS_Wi2`, `Wi2_Free`, `Wi2free`, `Wi2` and `tullys_Wi-Fi`.
 - **A generic clicker** for any other portal: ticks the terms box, presses connect, in English or Japanese.
 - **Recipes:** every portal it clears is recorded and replayed on the next visit.
 - **Portal memory** per network name and router, for networks whose probes go quiet.
 - **Optional local LLM** for portals the clicker can't work out, running on your Mac.
 - **Optional email-signup support** through an inbox service you run yourself.
-- **Never** beats a CAPTCHA, enters payment details, passwords or phone numbers, or clicks blind.
+- **Never** beats a CAPTCHA or enters payment details, passwords or phone numbers.
 
 ## Install
 
@@ -38,7 +38,7 @@ Click **Allow** for Location and turn on **Public WiFi Handler** in the Accessib
 3. **Clear.** The portal goes to a headless Chromium helper: a tuned flow, a saved recipe, or the generic clicker. Tully's/USEN pages are submitted straight to their local API, because the page renders blank in headless Chromium.
 4. **Confirm.** The run only counts once `captive.apple.com` reports success.
 
-When the probes get no answer at all but macOS opens its sign-in window, the launcher retries them for up to 45 seconds, then reads the page address out of that window and hands it to the helper. A window it can't read is left to you with one notification, never clicked into blind.
+When the probes get no answer at all but macOS opens its sign-in window, the launcher retries them for up to 45 seconds, then reads the page address out of that window and hands it to the helper. A window it can't read is left to you with one notification, never clicked into blind. The one exception is the tuned café fallback: when the headless flow fails on a known café network, it clicks the portal buttons inside Apple's window through `osascript`, which needs its own Accessibility entry.
 
 ### The generic clicker
 
@@ -90,7 +90,7 @@ There is no default inbox service: bring your own. Any server that implements th
 | Request | Response |
 |---|---|
 | `POST /inboxes` | `{"alias": "k3x9", "address": "k3x9@mail.example.com"}` |
-| `GET /inboxes/{alias}/messages?since={ms}` | `{"messages": [{"id": "…", "received_at_ms": 1767225600000, "from": "…", "subject": "…"}]}`, mail received after `since`, oldest first |
+| `GET /inboxes/{alias}/messages?since={ms}` | `{"messages": [{"id": "…", "received_at_ms": 1767225600000, "from": "…", "subject": "…"}]}`, mail received after `since`; the handler reads the first entry, so list the earliest first |
 | `GET /messages/{id}` | `{"received_at_ms": 1767225600000, "links": ["https://…"], "codes": ["123456"]}` |
 
 Every request carries `Authorization: Bearer <token>`. A Cloudflare Email Worker with a catch-all routing rule and a D1 table is one small way to build it. Then point the handler at it:
