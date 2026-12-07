@@ -31,7 +31,7 @@ function makeSandbox(t, stubs = {}) {
   return { dir, bin, logs, calls };
 }
 
-function runLauncher(sandbox, server, extraEnv = {}) {
+function runLauncher(sandbox, server, extraEnv = {}, args = []) {
   const env = {
     HOME: process.env.HOME,
     USER: process.env.USER || "tester",
@@ -50,7 +50,7 @@ function runLauncher(sandbox, server, extraEnv = {}) {
     ...extraEnv,
   };
   return new Promise((resolve) => {
-    execFile("/bin/zsh", [path.join(ROOT, "public-wifi-handler")], { env, timeout: 90000 }, (error, stdout, stderr) => {
+    execFile("/bin/zsh", [path.join(ROOT, "public-wifi-handler"), ...args], { env, timeout: 90000 }, (error, stdout, stderr) => {
       resolve({ code: error ? error.code : 0, stdout, stderr });
     });
   });
@@ -471,11 +471,145 @@ test("launcher still reports success when the portal cannot be remembered", asyn
   const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
   const server = await startPortalServer("click-through");
   t.after(() => server.close());
-  fs.mkdirSync(`${networksFile(sandbox)}.tmp`, { recursive: true });
+  fs.writeFileSync(
+    path.join(sandbox.bin, "mktemp"),
+    `#!/bin/sh\ncase "$*" in *networks.tsv*) exit 1 ;; esac\nexec /usr/bin/mktemp "$@"\n`,
+    { mode: 0o755 },
+  );
 
   const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readStatus(sandbox).result, "browser_accept_success");
   assert.ok(readCalls(sandbox).some((call) => call.includes("Wi-Fi Connected")), readCalls(sandbox).join("\n"));
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /Could not remember the portal/);
+});
+
+function pauseFile(sandbox) {
+  return path.join(sandbox.dir, "data", "pause");
+}
+
+function lastSuccess(sandbox) {
+  const text = fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.last-success"), "utf8");
+  return Object.fromEntries(text.trim().split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+}
+
+function portalAttempts(sandbox) {
+  return readCalls(sandbox).filter((call) => /terminal-notifier|osascript/.test(call));
+}
+
+test("launcher records the router and the last portal it cleared, for the menu bar", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).router, "5c:92:5e:e3:db:41");
+  const success = lastSuccess(sandbox);
+  assert.equal(success.method, "browser_accept_success");
+  assert.equal(success.ssid, "cafe_Free_Wi-Fi");
+  assert.equal(success.router, "5c:92:5e:e3:db:41");
+  assert.equal(success.host, "127.0.0.1");
+  assert.match(success.epoch, /^\d+$/);
+});
+
+test("a timed pause skips runs without touching the portal, then lapses on its own", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  const env = fakeAccessApp(sandbox);
+
+  const pause = await runLauncher(sandbox, server, env, ["pause", "600"]);
+  assert.equal(pause.code, 0, pause.stderr);
+  assert.match(pause.stdout, /^paused until=\d+/);
+  assert.equal(readStatus(sandbox).result, "paused");
+
+  const paused = await runLauncher(sandbox, server, env);
+  assert.equal(paused.code, 0, paused.stderr);
+  assert.equal(readStatus(sandbox).result, "paused");
+  assert.match(readStatus(sandbox).detail, /^until=\d+$/);
+  assert.deepEqual(portalAttempts(sandbox), []);
+  assert.equal(server.state.online, false);
+
+  fs.writeFileSync(pauseFile(sandbox), `until=${Math.floor(Date.now() / 1000) - 1}\n`);
+  const lapsed = await runLauncher(sandbox, server, env);
+  assert.equal(lapsed.code, 0, lapsed.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.equal(fs.existsSync(pauseFile(sandbox)), false);
+});
+
+test("a pause until the next network holds on this network and lifts on another", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  const env = fakeAccessApp(sandbox);
+
+  const pause = await runLauncher(sandbox, server, env, ["pause", "next-network"]);
+  assert.equal(pause.code, 0, pause.stderr);
+  assert.equal(fs.readFileSync(pauseFile(sandbox), "utf8"), "network=router:5c:92:5e:e3:db:41\nnetwork=ssid:cafe_Free_Wi-Fi\n");
+
+  await runLauncher(sandbox, server, env);
+  assert.equal(readStatus(sandbox).result, "paused");
+  assert.equal(readStatus(sandbox).detail, "until_next_network");
+
+  const elsewhere = makeSandbox(t, {
+    ...WIFI_DEVICE,
+    arp: `echo "? (192.168.150.1) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"`,
+    open: accessHelperStub({ "--ssid": "ssid=station_Free" }),
+  });
+  fs.cpSync(path.join(sandbox.dir, "data"), path.join(elsewhere.dir, "data"), { recursive: true });
+  const moved = await runLauncher(elsewhere, server, fakeAccessApp(elsewhere));
+  assert.equal(moved.code, 0, moved.stderr);
+  assert.equal(readStatus(elsewhere).result, "browser_accept_success");
+  assert.equal(fs.existsSync(pauseFile(elsewhere)), false);
+});
+
+test("resuming puts back the result from before the pause, so a once-only notice stays sent", async (t) => {
+  const sandbox = makeSandbox(t, WIFI_DEVICE);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  fs.writeFileSync(path.join(sandbox.logs, "public-wifi-handler.status"), "time=x\nssid=unknown\nresult=portal_window_unidentified\n");
+
+  await runLauncher(sandbox, server, {}, ["pause", "600"]);
+  await runLauncher(sandbox, server);
+  assert.equal(readStatus(sandbox).previous, "portal_window_unidentified");
+
+  const resume = await runLauncher(sandbox, server, {}, ["resume"]);
+  assert.equal(resume.code, 0, resume.stderr);
+  assert.equal(resume.stdout.trim(), "resumed");
+  assert.equal(readStatus(sandbox).result, "portal_window_unidentified");
+  assert.equal(readStatus(sandbox).previous, undefined);
+  assert.equal(fs.existsSync(pauseFile(sandbox)), false);
+});
+
+test("forget-network drops only this network's remembered portal", async (t) => {
+  const sandbox = makeSandbox(t, { ...WIFI_DEVICE, open: accessHelperStub({ "--ssid": "ssid=cafe_Free_Wi-Fi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  fs.mkdirSync(path.dirname(networksFile(sandbox)), { recursive: true });
+  fs.writeFileSync(
+    networksFile(sandbox),
+    "router:5c:92:5e:e3:db:41\thttp://a/\t1\nssid:cafe_Free_Wi-Fi\thttp://a/\t1\nssid:other\thttp://b/\t1\n",
+  );
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox), ["forget-network"]);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.stdout.trim(), "forgot router:5c:92:5e:e3:db:41,ssid:cafe_Free_Wi-Fi");
+  assert.equal(fs.readFileSync(networksFile(sandbox), "utf8"), "ssid:other\thttp://b/\t1\n");
+  assert.deepEqual(fs.readdirSync(path.dirname(networksFile(sandbox))), ["networks.tsv"]);
+});
+
+test("launcher refuses an unknown command or a pause it cannot place", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+
+  const unknown = await runLauncher(sandbox, server, {}, ["sleep"]);
+  assert.equal(unknown.code, 64);
+  assert.match(unknown.stderr, /usage:/);
+
+  const nowhere = await runLauncher(sandbox, server, {}, ["pause", "next-network"]);
+  assert.equal(nowhere.code, 1);
+  assert.match(nowhere.stderr, /Cannot tell which network/);
+  assert.equal(fs.existsSync(pauseFile(sandbox)), false);
 });

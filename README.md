@@ -133,6 +133,17 @@ One grouped notification updates in place:
 - **Wi-Fi Connected** when the portal is cleared (Glass)
 - **Wi-Fi needs a hand** with the reason, when it can't finish (Basso)
 
+## Pausing and forgetting
+
+```sh
+public-wifi-handler pause 3600          # leave portals alone for an hour
+public-wifi-handler pause next-network  # leave this network alone until you join another
+public-wifi-handler resume
+public-wifi-handler forget-network      # drop the portal remembered for this network
+```
+
+While paused, each run leaves the portal alone and only updates the status file (`result=paused`, keeping the result from before the pause). A timed pause ends on the first run after it runs out, and a pause until the next network ends when the router and the network name both differ; either way the pause file is removed. The last portal cleared is kept in `~/Library/Logs/public-wifi-handler.last-success` (time, network, router, method and portal host).
+
 ## Logs and troubleshooting
 
 ```sh
