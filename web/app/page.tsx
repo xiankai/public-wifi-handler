@@ -1,6 +1,6 @@
 import { CopyAgentPrompt } from "./CopyAgentPrompt";
 
-const REPO_URL = "https://github.com/xiankai-github/captive-portal-autologin";
+const REPO_URL = "https://github.com/xiankai/public-wifi-handler";
 const UPSTREAM_URL = "https://github.com/chen-rn/annoying-wifi";
 
 export default function Home() {
@@ -54,8 +54,8 @@ export default function Home() {
             on-device LLM reads the page and picks the next click, limited to the
             same rules. It never tries to beat a CAPTCHA: when a portal shows a
             bot check, it opens that page in a visible window, asks you to click
-            the check, and carries on from there. With an agent inbox token in
-            your Keychain, a portal that asks for an email gets its own inbox
+            the check, and carries on from there. With your own inbox service
+            configured, a portal that asks for an email gets its own inbox
             address, kept for that portal forever, and the helper opens the
             confirmation link from the mail itself. Once a portal is cleared, the
             steps are saved and replayed on the next visit without the model,
