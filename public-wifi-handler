@@ -18,6 +18,8 @@ ALIAS_FILE="${DATA_DIR}/aliases.json"
 NETWORKS_FILE="${DATA_DIR}/networks.tsv"
 LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/public-wifi-handler.last-inbox-top-up"
 SSID_CACHE_FILE="${LOG_DIR}/public-wifi-handler.ssid-cache"
+LAST_SUCCESS_FILE="${LOG_DIR}/public-wifi-handler.last-success"
+PAUSE_FILE="${DATA_DIR}/pause"
 SSID_CACHE_SECONDS="${PUBLIC_WIFI_SSID_CACHE_SECONDS:-600}"
 INBOX_TOP_UP_SECONDS="${PUBLIC_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
 GENERIC_BACKOFF_SECONDS="${PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
@@ -67,6 +69,7 @@ log() {
 status() {
   print -r -- "time=$(timestamp)"
   print -r -- "ssid=${SSID:-unknown}"
+  print -r -- "router=${ROUTER_MAC:-unknown}"
   print -r -- "result=$1"
   if [[ $# -gt 1 ]]; then
     print -r -- "detail=$2"
@@ -76,6 +79,30 @@ status() {
 
 write_status() {
   status "$@" > "${STATUS_FILE}"
+  if [[ "$1" == *_success || "$1" == "refreshed_saved_login" ]]; then
+    write_last_success "$1" "${2:-}"
+  fi
+}
+
+portal_host() {
+  local text="$1"
+  [[ "${text}" =~ 'https?://([^/:?#]+)' ]] || return 1
+  print -r -- "${match[1]}"
+}
+
+write_last_success() {
+  local method="$1"
+  local detail="$2"
+  local host
+  host="$(portal_host "${detail}" || portal_host "${PORTAL_LOCATION:-}" || print unknown)"
+  {
+    print -r -- "time=$(timestamp)"
+    print -r -- "epoch=$(date +%s)"
+    print -r -- "ssid=${SSID:-unknown}"
+    print -r -- "router=${ROUTER_MAC:-unknown}"
+    print -r -- "method=${method}"
+    print -r -- "host=${host}"
+  } > "${LAST_SUCCESS_FILE}" 2>/dev/null || true
 }
 
 notify() {
@@ -316,11 +343,14 @@ remember_portal() {
   keys=("${(@f)$(network_keys)}")
   [[ -n "${keys[1]:-}" ]] || return 0
   template="$(portal_template "${location}")"
-  tmp="${NETWORKS_FILE}.tmp"
   mkdir -p "${NETWORKS_FILE:h}" || return 1
-  write_networks_without "${(pj:\n:)keys}" "${tmp}" || return 1
+  tmp="$(mktemp "${NETWORKS_FILE}.XXXXXX")" || return 1
+  if ! write_networks_without "${(pj:\n:)keys}" "${tmp}"; then
+    rm -f "${tmp}"
+    return 1
+  fi
   for key in "${keys[@]}"; do
-    print -r -- "${key}"$'\t'"${template}"$'\t'"$(date +%s)" >> "${tmp}" || return 1
+    print -r -- "${key}"$'\t'"${template}"$'\t'"$(date +%s)" >> "${tmp}"
   done
   mv "${tmp}" "${NETWORKS_FILE}"
 }
@@ -330,9 +360,15 @@ remember_portal_quietly() {
 }
 
 forget_remembered_portal() {
-  local key="$1"
-  local tmp="${NETWORKS_FILE}.tmp"
-  write_networks_without "${key}" "${tmp}" && mv "${tmp}" "${NETWORKS_FILE}"
+  local keys="$1"
+  local tmp
+  [[ -f "${NETWORKS_FILE}" ]] || return 0
+  tmp="$(mktemp "${NETWORKS_FILE}.XXXXXX")" || return 1
+  if ! write_networks_without "${keys}" "${tmp}"; then
+    rm -f "${tmp}"
+    return 1
+  fi
+  mv "${tmp}" "${NETWORKS_FILE}"
 }
 
 pick_remembered_portal() {
@@ -615,7 +651,127 @@ APPLESCRIPT
 }
 
 previous_status_result() {
-  awk -F= '$1 == "result" { print $2; exit }' "${STATUS_FILE}" 2>/dev/null || true
+  awk -F= '
+    $1 == "result" { result = $2 }
+    $1 == "previous" { previous = $2 }
+    END { print (result == "paused" && previous != "") ? previous : result }
+  ' "${STATUS_FILE}" 2>/dev/null || true
+}
+
+pause_value() {
+  awk -F= -v name="$1" '$1 == name { print substr($0, length(name) + 2) }' "${PAUSE_FILE}" 2>/dev/null
+}
+
+current_network_is_paused() {
+  local key
+  local -a paused_keys current_keys
+  paused_keys=("${(@f)$(pause_value network)}")
+  current_keys=("${(@f)$(network_keys)}")
+  [[ -n "${current_keys[1]:-}" ]] || return 0
+  for key in "${current_keys[@]}"; do
+    (( ${paused_keys[(Ie)${key}]} )) && return 0
+  done
+  return 1
+}
+
+pause_is_active() {
+  local until
+  [[ -f "${PAUSE_FILE}" ]] || return 1
+  until="$(pause_value until)"
+  if [[ -n "${until}" ]]; then
+    (( $(date +%s) < until )) && return 0
+    rm -f "${PAUSE_FILE}"
+    log "The pause ran out. Resuming."
+    return 1
+  fi
+  current_network_is_paused && return 0
+  rm -f "${PAUSE_FILE}"
+  log "Joined a different network. Resuming after the pause for the last one. ssid=${SSID:-unknown} router=${ROUTER_MAC:-unknown}"
+  return 1
+}
+
+pause_detail() {
+  local until
+  until="$(pause_value until)"
+  if [[ -n "${until}" ]]; then
+    print -r -- "until=${until}"
+  else
+    print -r -- "until_next_network"
+  fi
+}
+
+write_paused_status() {
+  local previous
+  previous="$(previous_status_result)"
+  {
+    status paused "$(pause_detail)"
+    print -r -- "previous=${previous}"
+  } > "${STATUS_FILE}"
+}
+
+restore_status_after_pause() {
+  local previous
+  [[ -f "${STATUS_FILE}" ]] || return 0
+  previous="$(previous_status_result)"
+  [[ -n "${previous}" && "${previous}" != "paused" ]] || return 0
+  awk -F= -v previous="${previous}" '
+    $1 == "previous" || $1 == "detail" { next }
+    $1 == "result" { print "result=" previous; next }
+    { print }
+  ' "${STATUS_FILE}" > "${STATUS_FILE}.resumed" && mv "${STATUS_FILE}.resumed" "${STATUS_FILE}"
+}
+
+pause_command() {
+  local length="$1"
+  local -a keys
+  mkdir -p "${PAUSE_FILE:h}"
+  if [[ "${length}" == "next-network" ]]; then
+    keys=("${(@f)$(network_keys)}")
+    if [[ -z "${keys[1]:-}" ]]; then
+      print -u2 "Cannot tell which network this is, so there is nothing to pause until it changes."
+      return 1
+    fi
+    print -r -l -- "${keys[@]/#/network=}" > "${PAUSE_FILE}"
+  elif [[ "${length}" == <-> ]] && (( length > 0 )); then
+    print -r -- "until=$(( $(date +%s) + length ))" > "${PAUSE_FILE}"
+  else
+    print -u2 "usage: public-wifi-handler pause <seconds>|next-network"
+    return 64
+  fi
+  log "Paused by the owner. $(pause_detail)"
+  write_paused_status
+  print -r -- "paused $(pause_detail)"
+}
+
+resume_command() {
+  rm -f "${PAUSE_FILE}"
+  restore_status_after_pause
+  log "Resumed by the owner."
+  print -r -- "resumed"
+}
+
+forget_network_command() {
+  local -a keys
+  keys=("${(@f)$(network_keys)}")
+  if [[ -z "${keys[1]:-}" ]]; then
+    print -u2 "Cannot tell which network this is, so there is nothing to forget."
+    return 1
+  fi
+  forget_remembered_portal "${(pj:\n:)keys}" || return 1
+  log "Forgot the portal remembered for this network by the owner's request. keys=${(j:,:)keys}"
+  print -r -- "forgot ${(j:,:)keys}"
+}
+
+run_command() {
+  case "$1" in
+    pause) pause_command "${2:-}" ;;
+    resume) resume_command ;;
+    forget-network) forget_network_command ;;
+    *)
+      print -u2 "usage: public-wifi-handler [pause <seconds>|next-network | resume | forget-network]"
+      return 64
+      ;;
+  esac
 }
 
 open_native_portal() {
@@ -920,6 +1076,16 @@ load_config
 PUBLIC_WIFI_BIRTH_YEAR="${PUBLIC_WIFI_BIRTH_YEAR:-1990}"
 PUBLIC_WIFI_GENDER="${PUBLIC_WIFI_GENDER:-Male}"
 export PUBLIC_WIFI_BIRTH_YEAR PUBLIC_WIFI_GENDER
+
+if [[ $# -gt 0 ]]; then
+  run_command "$@"
+  exit $?
+fi
+
+if pause_is_active; then
+  write_paused_status
+  exit 0
+fi
 
 if online_check_success; then
   refresh_saved_login_if_due || true
