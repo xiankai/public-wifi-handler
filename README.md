@@ -28,7 +28,7 @@ The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler
 | Permission | Why |
 |---|---|
 | **Location** | macOS hides the Wi-Fi network's name from apps without it. It is used only to read that name. |
-| **Accessibility** | Lets the app read the address shown in Apple's own Wi-Fi sign-in window. |
+| **Accessibility** | Lets the app read Apple's own Wi-Fi sign-in window and press the portal's button inside it. |
 
 Click **Allow** for Location and turn on **Public WiFi Handler** in the Accessibility pane. Everything else works without them. Upgrading from annoying-wifi moves your settings, recipes and inbox aliases across.
 
@@ -39,7 +39,15 @@ Click **Allow** for Location and turn on **Public WiFi Handler** in the Accessib
 3. **Clear.** The portal goes to a headless Chromium helper: a tuned flow, a saved recipe, or the generic clicker. Tully's/USEN pages are submitted straight to their local API, because the page renders blank in headless Chromium.
 4. **Confirm.** The run only counts once `captive.apple.com` reports success.
 
-When the probes get no answer at all but macOS opens its sign-in window, the launcher retries them for up to 45 seconds, then reads the page address out of that window and hands it to the helper. A window it can't read is left to you with one notification, never clicked into blind. The one exception is the tuned café fallback: when the headless flow fails on a known café network, it clicks the portal buttons inside Apple's window through `osascript`, which needs its own Accessibility entry.
+### Apple's sign-in window
+
+While Apple's sign-in window is open, macOS takes Wi-Fi out of use for every other app: only that window can reach the portal. So the helper sends its traffic through a small local relay that connects from the Wi-Fi address and asks the Wi-Fi network's own DNS server, instead of relying on macOS's main route.
+
+When the probes get no answer at all but the window is open, the launcher retries them for up to 45 seconds, then reads the page address out of the window and hands it to the helper.
+
+When the helper hasn't cleared the portal and the window is open, or the window's address can't be read, the launcher presses the portal's button inside the window. It reads the window's buttons, checkboxes and fields through Public WiFi Handler.app and applies the generic clicker's rules: tick the terms box, press accept/connect/start, skip cancel, paid and social-login buttons, and stop on card, password, phone or bot-check pages, or on any empty text field, since it never types. Because the click happens in Apple's window, macOS notices the network is open straight away. It does not fill in dropdowns; on a page that needs them it leaves the window to you with one notification.
+
+The tuned café fallback also clicks inside Apple's window, through `osascript`, which needs its own Accessibility entry. It is the only path that clicks at fixed positions in the window.
 
 ### The generic clicker
 
@@ -117,6 +125,7 @@ Settings go in `~/.config/public-wifi-handler/config` as shell assignments. All 
 | `PUBLIC_WIFI_BIRTH_YEAR` | `1990` | Year picked in birth-year dropdowns. |
 | `PUBLIC_WIFI_GENDER` | `Male` | Option picked in gender dropdowns. |
 | `PUBLIC_WIFI_PROBE_RETRY_SECONDS` | `45` | How long to retry silent probes while Apple's sign-in window is open. |
+| `PUBLIC_WIFI_WINDOW_WAIT_SECONDS` | `5` | How long to wait for Apple's sign-in window to appear before pressing in it. |
 | `PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS` | `600` | How long a failed portal host is left alone. |
 | `PUBLIC_WIFI_HANDOFF_TIMEOUT_MS` | `180000` | How long to wait for you to click a bot check; `0` turns the visible window off. |
 | `PUBLIC_WIFI_LLM_MODEL_PATH` | | GGUF model to run with `llama-server`. |

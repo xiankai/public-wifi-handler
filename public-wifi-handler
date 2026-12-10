@@ -49,6 +49,10 @@ BROWSER_RESULT="not_attempted"
 NOTIFY_GROUP="PublicWiFiHandler"
 NOTIFY_SENDER="com.${USER:-$(id -un)}.publicwifihandler"
 CLICK_URL_FILE="${LOG_DIR}/public-wifi-handler.click-url"
+WINDOW_WAIT_SECONDS="${PUBLIC_WIFI_WINDOW_WAIT_SECONDS:-5}"
+WINDOW_PRESS_SETTLE_SECONDS="${PUBLIC_WIFI_WINDOW_PRESS_SETTLE_SECONDS:-3}"
+WINDOW_PRESS_RESULT="not_attempted"
+WINDOW_PRESS_REASON=""
 
 timestamp() {
   date "+%Y-%m-%d %H:%M:%S"
@@ -276,6 +280,13 @@ current_wifi_ip() {
   device="$(wifi_device)"
   [[ -n "${device}" ]] || return 0
   ifconfig "${device}" 2>/dev/null | awk '$1 == "inet" { print $2; exit }'
+}
+
+current_dns_servers() {
+  local device
+  device="$(wifi_device)"
+  [[ -n "${device}" ]] || return 0
+  ipconfig getoption "${device}" domain_name_server 2>/dev/null || true
 }
 
 current_client_mac() {
@@ -851,6 +862,69 @@ generic_portal_failed() {
   notify fail "${reason}"
 }
 
+choose_window_step() {
+  node "${BROWSER_ACCEPT_HELPER}" --choose-window-step 2>/dev/null || true
+}
+
+press_in_window() {
+  local pass page step action index label answer
+  WINDOW_PRESS_RESULT="none"
+  for pass in 1 2 3 4 5; do
+    page="$(run_access_helper --window-controls)"
+    case "${page}" in
+      not_trusted)
+        WINDOW_PRESS_RESULT="needs_accessibility"
+        log "Public WiFi Handler needs Accessibility permission to press buttons in the sign-in window. ssid=${SSID:-unknown}"
+        return 1
+        ;;
+      "{"*) ;;
+      *)
+        log "Could not read the sign-in window's controls. ssid=${SSID:-unknown} answer=${page:-none}"
+        return 1
+        ;;
+    esac
+    step="$(print -r -- "${page}" | choose_window_step)"
+    action="${step%%$'\t'*}"
+    index="${${step#*$'\t'}%%$'\t'*}"
+    label="${step##*$'\t'}"
+    case "${action}" in
+      click|check)
+        answer="$(run_access_helper --press-control "${index}" "${label}")"
+        log "Pressed in the sign-in window. ssid=${SSID:-unknown} pass=${pass} action=${action} label=${label} answer=${answer:-none}"
+        [[ "${answer}" == "pressed" ]] || return 1
+        WINDOW_PRESS_RESULT="pressed"
+        [[ "${action}" == "click" ]] || continue
+        sleep "${WINDOW_PRESS_SETTLE_SECONDS}"
+        online_check_success && return 0
+        ;;
+      blocked)
+        WINDOW_PRESS_RESULT="blocked"
+        WINDOW_PRESS_REASON="${label}"
+        log "Stopped pressing in the sign-in window. ssid=${SSID:-unknown} reason=${label}"
+        return 1
+        ;;
+      *)
+        [[ "${WINDOW_PRESS_RESULT}" == "pressed" ]] || log "Nothing to press in the sign-in window. ssid=${SSID:-unknown} reason=${label:-none}"
+        break
+        ;;
+    esac
+  done
+  [[ "${WINDOW_PRESS_RESULT}" == "pressed" ]] && online_check_success
+}
+
+press_in_window_if_open() {
+  local location="$1"
+  access_helper_installed && command -v node >/dev/null 2>&1 || return 1
+  captive_window_is_running || wait_for_captive_window "${WINDOW_WAIT_SECONDS}" || return 1
+  press_in_window || return 1
+  DIRECT_ACCEPTED=1
+  log "Pressing in the sign-in window cleared the captive portal. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location:-unknown}"
+  write_status "window_press_success" "${location}"
+  [[ -n "${location}" && "${location}" != "${CAPTIVE_CHECK_URL}" ]] && remember_portal_quietly "${location}"
+  notify success
+  return 0
+}
+
 open_portal_if_needed() {
   local response_headers response_body location pattern response_matches_target response_available saved_location capture_run_dir window_location remembered_location
   response_headers="$(mktemp -t public-wifi-handler-headers.XXXXXX)"
@@ -941,7 +1015,7 @@ open_portal_if_needed() {
 
   if [[ -x "${BROWSER_ACCEPT_HELPER}" ]] && command -v node >/dev/null 2>&1; then
     capture_run_dir="$(new_capture_dir)"
-    if browser_output="$(PUBLIC_WIFI_CAPTURE_DIR="${capture_run_dir}" PUBLIC_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" PUBLIC_WIFI_RECIPE_DIR="${RECIPE_DIR}" PUBLIC_WIFI_NOTIFY_SENDER="${NOTIFY_SENDER}" PUBLIC_WIFI_CLICK_URL_FILE="${CLICK_URL_FILE}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
+    if browser_output="$(PUBLIC_WIFI_WIFI_ADDRESS="${WIFI_IP:-}" PUBLIC_WIFI_DNS_SERVERS="$(current_dns_servers)" PUBLIC_WIFI_CAPTURE_DIR="${capture_run_dir}" PUBLIC_WIFI_VERIFY_URL="${CAPTIVE_CHECK_URL}" PUBLIC_WIFI_RECIPE_DIR="${RECIPE_DIR}" PUBLIC_WIFI_NOTIFY_SENDER="${NOTIFY_SENDER}" PUBLIC_WIFI_CLICK_URL_FILE="${CLICK_URL_FILE}" node "${BROWSER_ACCEPT_HELPER}" "${location}" 2>&1)"; then
       BROWSER_RESULT="clicked"
       print -r -- "${browser_output}" > "${LAST_BROWSER_RESULT_FILE}"
       sleep 3
@@ -966,7 +1040,7 @@ open_portal_if_needed() {
         if portal_is_usen_local "${location}"; then
           log "Browser automation could not route to Tully's/USEN local portal. Switching to native captive popup. ssid=${SSID:-unknown} output=${browser_output} last_result=${LAST_BROWSER_RESULT_FILE}"
         else
-          log "Browser automation hit a network error. Falling back to native captive popup. ssid=${SSID:-unknown} output=${browser_output} last_result=${LAST_BROWSER_RESULT_FILE}"
+          log "Browser automation hit a network error. ssid=${SSID:-unknown} output=${browser_output} last_result=${LAST_BROWSER_RESULT_FILE}"
         fi
       else
         BROWSER_RESULT="failed"
@@ -974,6 +1048,11 @@ open_portal_if_needed() {
       fi
       print -r -- "${browser_output}" > "${LAST_BROWSER_RESULT_FILE}"
     fi
+  fi
+
+  if press_in_window_if_open "${location}"; then
+    rm -f "${response_headers}" "${response_body}"
+    return 0
   fi
 
   if [[ "${GENERIC_PORTAL}" == "1" && -n "${REMEMBERED_KEY}" ]]; then
@@ -1128,7 +1207,7 @@ leave_window_to_owner() {
   local result="$1"
   local message="$2"
   local click_url="${3:-}"
-  log "The sign-in window is open, but the portal could not be identified. Leaving it to the owner. result=${result} ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+  log "Leaving the sign-in window to the owner. result=${result} ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
   if [[ "$(previous_status_result)" != "${result}" ]]; then
     notify fail "${message}" "${click_url}"
   fi
@@ -1137,6 +1216,12 @@ leave_window_to_owner() {
 }
 
 if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}"; then
+  if [[ "${WINDOW_PRESS_RESULT}" == "not_attempted" ]] && press_in_window_if_open ""; then
+    exit 0
+  fi
+  if [[ "${WINDOW_PRESS_RESULT}" == "blocked" ]]; then
+    leave_window_to_owner "portal_window_blocked" "${WINDOW_PRESS_REASON}"
+  fi
   if access_helper_lacks_permission; then
     leave_window_to_owner "portal_window_needs_accessibility" \
       "Turn on Public WiFi Handler in Accessibility so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"

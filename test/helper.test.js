@@ -89,18 +89,21 @@ test("portal with no button: reports no_action and captures the page", async (t)
   assert.match(fs.readFileSync(path.join(run.captureDir, "02-final.html"), "utf8"), /ask a staff member/);
 });
 
-test("portal that stays captive after the click: reports still_captive with the pre-click page", async (t) => {
+test("portal that stays captive after the click: reports still_captive with why, and the pages before and after the click", async (t) => {
   const run = await runScenario(t, "still-captive");
   assert.equal(run.code, 4, run.stdout + run.stderr);
   assert.equal(run.result.result, "still_captive");
+  assert.equal(run.result.verifyReason, "HTTP 302");
   assert.deepEqual(run.server.state.submissions, [{}]);
   assert.deepEqual(run.captures, [
     "01-initial.html",
     "01-initial.png",
     "02-before-click-1.html",
     "02-before-click-1.png",
-    "03-final.html",
-    "03-final.png",
+    "03-after-click-1.html",
+    "03-after-click-1.png",
+    "04-final.html",
+    "04-final.png",
     "result.json",
   ]);
 });

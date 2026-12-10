@@ -13,7 +13,23 @@ if (!url) {
   process.exit(64);
 }
 
-if (url === "--top-up-inbox") {
+if (url === "--choose-window-step") {
+  const { chooseWindowStep, stepLine } = require("./lib/window");
+  let input = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => (input += chunk));
+  process.stdin.on("end", () => {
+    let page;
+    try {
+      page = JSON.parse(input);
+    } catch {
+      console.log(stepLine({ action: "none", reason: "The sign-in window's controls could not be read." }));
+      process.exit(0);
+    }
+    console.log(stepLine(chooseWindowStep(page)));
+    process.exit(0);
+  });
+} else if (url === "--top-up-inbox") {
   const { readInboxOptions, topUpSpare } = require("./lib/inbox");
   finish(topUpSpare(readInboxOptions(process.env, process.env.PUBLIC_WIFI_RECIPE_DIR || "")), ({ state }) => {
     console.log(JSON.stringify({ inbox: state }));
