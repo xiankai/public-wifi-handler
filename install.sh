@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LABEL="com.${USER}.public-wifi-handler"
 PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
+MENU_LABEL="${LABEL}.menu"
+MENU_PLIST="${HOME}/Library/LaunchAgents/${MENU_LABEL}.plist"
 APP_DIR="${HOME}/.local/share/public-wifi-handler"
 DATA_DIR="${HOME}/Library/Application Support/public-wifi-handler"
 CONFIG_FILE="${HOME}/.config/public-wifi-handler/config"
@@ -149,7 +151,12 @@ build_app_bundle() {
   echo "Built Public WiFi Handler.app with its Accessibility helper."
 }
 
+quit_menu_bar() {
+  pkill -f "${APP_EXECUTABLE} --menu-bar" >/dev/null 2>&1 || true
+}
+
 APP_STAMP="$(app_bundle_stamp)"
+quit_menu_bar
 if [[ ! -x "${APP_EXECUTABLE}" || "$(cat "${APP_STAMP_FILE}" 2>/dev/null)" != "${APP_STAMP}" ]]; then
   if build_app_bundle; then
     print -r -- "${APP_STAMP}" > "${APP_STAMP_FILE}"
@@ -231,6 +238,36 @@ plutil -lint "${PLIST}"
 launchctl bootout "gui/$(id -u)" "${PLIST}" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$(id -u)" "${PLIST}"
 launchctl kickstart -k "gui/$(id -u)/${LABEL}"
+
+cat > "${MENU_PLIST}" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${MENU_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/open</string>
+    <string>-n</string>
+    <string>-g</string>
+    <string>${APP_BUNDLE}</string>
+    <string>--args</string>
+    <string>--menu-bar</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>LimitLoadToSessionType</key>
+  <string>Aqua</string>
+</dict>
+</plist>
+EOF
+
+plutil -lint "${MENU_PLIST}"
+launchctl bootout "gui/$(id -u)" "${MENU_PLIST}" >/dev/null 2>&1 || true
+if file "${APP_EXECUTABLE}" | grep -q "Mach-O"; then
+  launchctl bootstrap "gui/$(id -u)" "${MENU_PLIST}"
+fi
 
 request_permissions
 cat "${HOME}/Library/Logs/public-wifi-handler.status" 2>/dev/null || true

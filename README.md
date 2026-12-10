@@ -10,6 +10,7 @@ A fork of [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi), ext
 - **Portal memory** per network name and router, for networks whose probes go quiet.
 - **Optional local LLM** for portals the clicker can't work out, running on your Mac.
 - **Optional email-signup support** through an inbox service you run yourself.
+- **A menu bar icon** showing whether you're online, what it last cleared and why it needs a hand, with pause and check-now buttons.
 - **Never** beats a CAPTCHA or enters payment details, passwords or phone numbers.
 
 ## Install
@@ -22,7 +23,7 @@ cd public-wifi-handler
 ./install.sh
 ```
 
-The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler.app`, and loads a LaunchAgent that runs every 30 seconds. It then makes macOS ask for two permissions:
+The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler.app`, loads a LaunchAgent that runs every 30 seconds, and puts an icon in the menu bar. It then makes macOS ask for two permissions:
 
 | Permission | Why |
 |---|---|
@@ -133,7 +134,22 @@ One grouped notification updates in place:
 - **Wi-Fi Connected** when the portal is cleared (Glass)
 - **Wi-Fi needs a hand** with the reason, when it can't finish (Basso)
 
+## Menu bar
+
+The Wi-Fi icon in the menu bar shows the state at a glance: online, clearing a portal, needs a hand (with an exclamation mark), paused, or crossed out when the agent has stopped checking. Its menu shows:
+
+- the network and the last check, and why it needs a hand when it does;
+- the last portal it cleared, how, and when;
+- what is remembered for this network (its portal and how many recipes), with **Forget This Network**;
+- whether Location and Accessibility are allowed (click one to open its Settings pane), and whether a local model and an inbox are set;
+- **Check Now**, **Pause** (for an hour, or until you join another network) and **Resume**;
+- the log, the captures folder and the last portal's page.
+
+**Quit Menu Bar Icon** hides it until the next login; the agent keeps running either way. The icon is the same `Public WiFi Handler.app`, started by its own LaunchAgent (`com.$USER.public-wifi-handler.menu`), so it needs no extra permissions. `PublicWiFiHandler --menu-text` prints the same menu as text.
+
 ## Pausing and forgetting
+
+The menu's buttons run these commands, which also work from a terminal:
 
 ```sh
 public-wifi-handler pause 3600          # leave portals alone for an hour
@@ -170,7 +186,9 @@ The tests serve synthetic portal pages from a local server and run both the Play
 
 ```sh
 launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.$USER.public-wifi-handler.plist"
-rm -f "$HOME/Library/LaunchAgents/com.$USER.public-wifi-handler.plist"
+launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.$USER.public-wifi-handler.menu.plist"
+pkill -f "PublicWiFiHandler --menu-bar"
+rm -f "$HOME/Library/LaunchAgents/com.$USER.public-wifi-handler.plist" "$HOME/Library/LaunchAgents/com.$USER.public-wifi-handler.menu.plist"
 rm -f "$HOME/.local/bin/public-wifi-handler"
 rm -rf "$HOME/.local/share/public-wifi-handler"
 rm -rf "$HOME/Library/Application Support/public-wifi-handler"
