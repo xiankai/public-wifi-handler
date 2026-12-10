@@ -64,6 +64,9 @@ export default function Home() {
             steps are saved and replayed on the next visit without the model,
             and the portal is remembered for that network name, so a quiet
             network at another branch of the same chain goes straight to it.
+            A menu bar icon shows whether you are online, what it last
+            cleared and why it needs a hand, and lets you pause it or check
+            now.
           </p>
           <p>
             <CopyAgentPrompt className="inline-link" copiedLabel="Copied">
