@@ -40,11 +40,11 @@ Click **Allow** for Location and turn on **Public WiFi Handler** in the Accessib
 
 ### Apple's sign-in window
 
-While Apple's sign-in window is open, macOS takes Wi-Fi out of use for every other app: only that window can reach the portal. So the helper sends its traffic through a small local relay that connects from the Wi-Fi address and asks the Wi-Fi network's own DNS server, which keeps it working while the window is up.
+While Apple's sign-in window is open, macOS takes Wi-Fi out of use for every other app: only that window can reach the portal. So the helper sends its traffic through a small local relay that connects from the Wi-Fi address and asks the Wi-Fi network's own DNS server, instead of relying on macOS's main route.
 
 When the probes get no answer at all but the window is open, the launcher retries them for up to 45 seconds, then reads the page address out of the window and hands it to the helper.
 
-When the helper hasn't cleared the portal and the window is open, or the window's address can't be read, the launcher presses the portal's button inside the window. It reads the window's buttons, checkboxes and fields through Public WiFi Handler.app and applies the generic clicker's rules: tick the terms box, press accept/connect/start, skip cancel, paid and social-login buttons, and stop on card, password, phone or bot-check pages. Because the click happens in Apple's window, macOS notices the network is open straight away. It does not fill in dropdowns; on a page that needs them it leaves the window to you with one notification.
+When the helper hasn't cleared the portal and the window is open, or the window's address can't be read, the launcher presses the portal's button inside the window. It reads the window's buttons, checkboxes and fields through Public WiFi Handler.app and applies the generic clicker's rules: tick the terms box, press accept/connect/start, skip cancel, paid and social-login buttons, and stop on card, password, phone or bot-check pages, or on any empty text field, since it never types. Because the click happens in Apple's window, macOS notices the network is open straight away. It does not fill in dropdowns; on a page that needs them it leaves the window to you with one notification.
 
 The tuned café fallback also clicks inside Apple's window, through `osascript`, which needs its own Accessibility entry. It is the only path that clicks at fixed positions in the window.
 

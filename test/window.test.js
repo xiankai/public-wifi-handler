@@ -34,6 +34,12 @@ test("stops on password, phone and card fields and on bot checks", () => {
   assert.equal(chooseWindowStep(page([button(0, "Connect")], "Verify you are human")).action, "blocked");
 });
 
+test("refuses any empty text field, even one with no telling label, since it cannot type", () => {
+  const unlabelled = { index: 0, role: "AXTextField", label: "", type: "text", placeholder: "", hasValue: false };
+  assert.equal(chooseWindowStep(page([unlabelled, button(1, "Connect")])).action, "blocked");
+  assert.equal(chooseWindowStep(page([{ ...unlabelled, hasValue: true }, button(1, "Connect")])).action, "click");
+});
+
 test("leaves demographic dropdowns to the tuned flows", () => {
   const controls = [{ index: 0, role: "AXPopUpButton", label: "生年" }, button(1, "同意して接続")];
   assert.equal(chooseWindowStep(page(controls, "生年と性別を選択してください")).action, "none");

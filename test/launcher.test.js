@@ -645,6 +645,7 @@ test("launcher presses the portal button in the sign-in window when the headless
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readStatus(sandbox).result, "window_press_success");
   assert.equal(server.state.online, true);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.last-success"), "utf8"), /method=window_press_success/);
   const calls = readCalls(sandbox);
   assert.ok(calls.some((call) => /--args --press-control 0 Start Service$/.test(call)), calls.join("\n"));
   assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
