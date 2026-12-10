@@ -502,7 +502,7 @@ func runMenuBar() {
   let controller = MenuBarController()
   app.delegate = controller
   app.setActivationPolicy(.accessory)
-  app.run()
+  withExtendedLifetime(controller) { app.run() }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
