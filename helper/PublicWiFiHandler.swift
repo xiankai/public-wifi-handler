@@ -31,16 +31,132 @@ func webAreaURL(in element: AXUIElement, depth: Int = 0) -> URL? {
   return nil
 }
 
-func portalURL(bundleIDs: [String]) -> URL? {
-  let apps = NSWorkspace.shared.runningApplications.filter { bundleIDs.contains($0.bundleIdentifier ?? "") }
-  for app in apps {
-    let element = AXUIElementCreateApplication(app.processIdentifier)
-    let windows = attribute(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
-    for window in windows {
-      if let url = webAreaURL(in: window), let scheme = url.scheme, scheme.hasPrefix("http") { return url }
-    }
+func webArea(in element: AXUIElement, depth: Int = 0) -> AXUIElement? {
+  guard depth < 40 else { return nil }
+  if attribute(element, kAXRoleAttribute) as? String == "AXWebArea" { return element }
+  let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+  for child in children {
+    if let found = webArea(in: child, depth: depth + 1) { return found }
   }
   return nil
+}
+
+func captiveWindows(bundleIDs: [String]) -> [AXUIElement] {
+  NSWorkspace.shared.runningApplications
+    .filter { bundleIDs.contains($0.bundleIdentifier ?? "") }
+    .flatMap { app -> [AXUIElement] in
+      attribute(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute) as? [AXUIElement] ?? []
+    }
+}
+
+func portalURL(bundleIDs: [String]) -> URL? {
+  for window in captiveWindows(bundleIDs: bundleIDs) {
+    if let url = webAreaURL(in: window), let scheme = url.scheme, scheme.hasPrefix("http") { return url }
+  }
+  return nil
+}
+
+let controlRoles: Set<String> = ["AXButton", "AXLink", "AXCheckBox", "AXTextField", "AXTextArea", "AXPopUpButton", "AXComboBox"]
+
+struct PortalPage {
+  var controls: [AXUIElement] = []
+  var texts: [String] = []
+}
+
+func text(_ element: AXUIElement, _ name: String) -> String {
+  (attribute(element, name) as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func childText(_ element: AXUIElement, depth: Int = 0) -> String {
+  guard depth < 6 else { return "" }
+  if attribute(element, kAXRoleAttribute) as? String == "AXStaticText" { return text(element, kAXValueAttribute) }
+  let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+  return children.map { childText($0, depth: depth + 1) }.filter { !$0.isEmpty }.joined(separator: " ")
+}
+
+func label(of element: AXUIElement) -> String {
+  rawLabel(of: element).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+}
+
+func rawLabel(of element: AXUIElement) -> String {
+  for name in [kAXTitleAttribute, kAXDescriptionAttribute] {
+    let value = text(element, name)
+    if !value.isEmpty { return value }
+  }
+  if attribute(element, kAXRoleAttribute) as? String == "AXButton" {
+    let value = text(element, kAXValueAttribute)
+    if !value.isEmpty { return value }
+  }
+  return childText(element)
+}
+
+func collect(_ element: AXUIElement, into page: inout PortalPage, depth: Int = 0) {
+  guard depth < 60 else { return }
+  let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+  if controlRoles.contains(role) {
+    page.controls.append(element)
+    if role != "AXLink" { return }
+  }
+  if role == "AXStaticText" {
+    let value = text(element, kAXValueAttribute)
+    if !value.isEmpty { page.texts.append(value) }
+  }
+  let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+  for child in children { collect(child, into: &page, depth: depth + 1) }
+}
+
+func portalPage(bundleIDs: [String]) -> PortalPage? {
+  for window in captiveWindows(bundleIDs: bundleIDs) {
+    guard let area = webArea(in: window) else { continue }
+    var page = PortalPage()
+    collect(area, into: &page)
+    return page
+  }
+  return nil
+}
+
+func inputType(_ element: AXUIElement) -> String {
+  let subrole = attribute(element, kAXSubroleAttribute) as? String ?? ""
+  if subrole == "AXSecureTextField" { return "password" }
+  let type = text(element, "AXInputType").lowercased()
+  return type.isEmpty ? "text" : type
+}
+
+func describe(_ element: AXUIElement, index: Int) -> [String: Any] {
+  let role = attribute(element, kAXRoleAttribute) as? String ?? ""
+  var entry: [String: Any] = [
+    "index": index,
+    "role": role,
+    "label": label(of: element),
+    "id": text(element, "AXDOMIdentifier"),
+    "enabled": attribute(element, kAXEnabledAttribute) as? Bool ?? true,
+  ]
+  if role == "AXCheckBox" { entry["checked"] = (attribute(element, kAXValueAttribute) as? NSNumber)?.boolValue ?? false }
+  if role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox" {
+    entry["type"] = inputType(element)
+    entry["placeholder"] = text(element, kAXPlaceholderValueAttribute)
+    entry["hasValue"] = !text(element, kAXValueAttribute).isEmpty
+  }
+  return entry
+}
+
+func pageJSON(_ page: PortalPage, url: URL?) -> String {
+  let object: [String: Any] = [
+    "url": url?.absoluteString ?? "",
+    "bodyText": String(page.texts.joined(separator: " ").prefix(4000)),
+    "controls": page.controls.enumerated().map { describe($0.element, index: $0.offset) },
+  ]
+  guard let data = try? JSONSerialization.data(withJSONObject: object),
+        let json = String(data: data, encoding: .utf8) else { return "{}" }
+  return json
+}
+
+func press(index: Int, expecting expected: String, bundleIDs: [String]) -> String {
+  guard let page = portalPage(bundleIDs: bundleIDs) else { return "no_window" }
+  guard index >= 0, index < page.controls.count else { return "no_control" }
+  let control = page.controls[index]
+  guard label(of: control) == expected else { return "page_changed" }
+  return AXUIElementPerformAction(control, kAXPressAction as CFString) == .success ? "pressed" : "press_failed"
 }
 
 func openClickTarget() {
@@ -137,6 +253,30 @@ case "--portal-url":
     exit(1)
   }
   print(url.absoluteString)
+case "--window-controls":
+  guard isTrusted(prompting: false) else {
+    print("not_trusted")
+    exit(2)
+  }
+  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
+  guard let page = portalPage(bundleIDs: bundleIDs) else {
+    print("no_window")
+    exit(1)
+  }
+  print(pageJSON(page, url: portalURL(bundleIDs: bundleIDs)))
+case "--press-control":
+  guard isTrusted(prompting: false) else {
+    print("not_trusted")
+    exit(2)
+  }
+  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
+  guard arguments.count >= 3, let index = Int(arguments[1]) else {
+    print("usage")
+    exit(64)
+  }
+  let answer = press(index: index, expecting: arguments[2], bundleIDs: bundleIDs)
+  print(answer)
+  exit(answer == "pressed" ? 0 : 1)
 default:
   openClickTarget()
 }

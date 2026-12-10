@@ -206,7 +206,7 @@ test("launcher reads the portal address from the sign-in window when probes stay
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /Read the portal address from the sign-in window/);
 });
 
-test("launcher leaves an unreadable sign-in window to the owner without blind clicks", async (t) => {
+test("launcher leaves an unreadable sign-in window to the owner when it has no helper to press with", async (t) => {
   const sandbox = makeSandbox(t, {
     ...WINDOW_OPEN,
     osascript: `echo "execution error: System Events got an error: osascript is not allowed assistive access. (-25211)" >&2; exit 1`,
@@ -612,4 +612,74 @@ test("launcher refuses an unknown command or a pause it cannot place", async (t)
   assert.equal(nowhere.code, 1);
   assert.match(nowhere.stderr, /Cannot tell which network/);
   assert.equal(fs.existsSync(pauseFile(sandbox)), false);
+});
+
+function withWindowHelper(sandbox, server, page) {
+  const pageFile = path.join(sandbox.dir, "window-page.json");
+  fs.writeFileSync(pageFile, JSON.stringify(page));
+  const stub = `out=""; prev=""
+for arg in "$@"; do [ "$prev" = "--stdout" ] && out="$arg"; prev="$arg"; done
+case "$*" in
+  *--window-controls*) cat "${pageFile}" > "$out" ;;
+  *--press-control*) curl -s -o /dev/null -X POST -d go=1 "${server.origin}/login"; echo pressed > "$out" ;;
+  *--portal-url*) echo no_url > "$out" ;;
+  *) echo unanswered > "$out" ;;
+esac
+exit 0`;
+  fs.writeFileSync(path.join(sandbox.bin, "open"), `#!/bin/sh\nprintf '%s\\n' "open $*" >> "${sandbox.calls}"\n${stub}\n`, { mode: 0o755 });
+  return { ...fakeAccessApp(sandbox), PUBLIC_WIFI_WINDOW_PRESS_SETTLE_SECONDS: "0" };
+}
+
+const START_SERVICE_WINDOW = {
+  url: "https://www.fgnwifi.jp/",
+  bodyText: 'The service will start by clicking the "Start Service" button, and it is also considered that you have agreed to our terms of use.',
+  controls: [{ index: 0, role: "AXButton", label: "Start Service", id: "", enabled: true }],
+};
+
+test("launcher presses the portal button in the sign-in window when the headless click does not clear it", async (t) => {
+  const server = await startPortalServer("still-captive");
+  t.after(() => server.close());
+  const sandbox = makeSandbox(t, WINDOW_OPEN);
+
+  const run = await runLauncher(sandbox, server, withWindowHelper(sandbox, server, START_SERVICE_WINDOW));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "window_press_success");
+  assert.equal(server.state.online, true);
+  const calls = readCalls(sandbox);
+  assert.ok(calls.some((call) => /--args --press-control 0 Start Service$/.test(call)), calls.join("\n"));
+  assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
+});
+
+test("launcher presses in an unreadable sign-in window instead of leaving it to the owner", async (t) => {
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  const sandbox = makeSandbox(t, WINDOW_OPEN);
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...withWindowHelper(sandbox, server, START_SERVICE_WINDOW) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "window_press_success");
+  assert.equal(server.state.online, true);
+});
+
+test("launcher never presses in a sign-in window that asks for a password", async (t) => {
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.silentProbesUntil = Infinity;
+  const sandbox = makeSandbox(t, WINDOW_OPEN);
+  const page = {
+    bodyText: "Sign in to continue",
+    controls: [
+      { index: 0, role: "AXTextField", label: "", type: "password", placeholder: "Password", enabled: true },
+      { index: 1, role: "AXButton", label: "Connect", enabled: true },
+    ],
+  };
+
+  const run = await runLauncher(sandbox, server, { ...QUICK_RETRY, ...withWindowHelper(sandbox, server, page) });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "portal_window_blocked");
+  assert.equal(server.state.online, false);
+  const calls = readCalls(sandbox);
+  assert.ok(!calls.some((call) => /--press-control/.test(call)), calls.join("\n"));
+  assert.ok(calls.some((call) => call.includes("asks for a password")), calls.join("\n"));
 });

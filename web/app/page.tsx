@@ -45,9 +45,12 @@ export default function Home() {
             Any other portal gets a generic clicker that accepts the terms and
             presses connect, stops if it asks for payment, a phone number, a
             password or an email, and saves the page whenever it fails. When
-            the network is silent but Apple&apos;s sign-in window is open, it
-            retries, then reads the page address from that window instead of
-            clicking it blind, and it reads the Wi-Fi network&apos;s name, which
+            Apple&apos;s sign-in window is open, macOS keeps every other app off
+            the Wi-Fi, so it routes its own traffic out through the Wi-Fi
+            address, reads the page address from that window, and if the
+            portal still isn&apos;t cleared, presses the accept button inside
+            the window under the same rules. It also reads the Wi-Fi
+            network&apos;s name, which
             macOS hides without Location access. The installer asks macOS for
             both, and you only click Allow and flip one switch. If the
             clicker gets stuck and you have set up a local model, a small
