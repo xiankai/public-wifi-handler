@@ -87,7 +87,10 @@ test("launcher clears an unrecognized click-through portal and drops the capture
   assert.deepEqual(captureRuns(sandbox), []);
 
   const calls = readCalls(sandbox);
-  assert.ok(calls.some((call) => call.includes("terminal-notifier") && call.includes("Wi-Fi Connected")), calls.join("\n"));
+  const connected = calls.find((call) => call.startsWith("terminal-notifier") && call.includes("Wi-Fi Connected"));
+  assert.ok(connected, calls.join("\n"));
+  assert.ok(connected.includes(`-open ${server.origin}/`), connected);
+  assert.ok(!connected.includes("-sender"), connected);
   assert.ok(!calls.some((call) => /^(open|osascript) /.test(call)), calls.join("\n"));
 });
 
@@ -282,7 +285,10 @@ test("launcher asks for Accessibility once when the helper is not trusted", asyn
   assert.equal(readStatus(sandbox).result, "portal_window_needs_accessibility");
   const calls = readCalls(sandbox);
   assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
-  assert.ok(calls.some((call) => call.includes("Turn on Public WiFi Handler in Accessibility")), calls.join("\n"));
+  const notice = calls.find((call) => call.includes("Turn on Public WiFi Handler in Accessibility"));
+  assert.ok(notice, calls.join("\n"));
+  assert.match(notice, /-open x-apple\.systempreferences:\S*Privacy_Accessibility/);
+  assert.ok(!notice.includes("-sender"), notice);
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.click-url"), "utf8"), /Privacy_Accessibility/);
 
   await runLauncher(sandbox, server, env);
@@ -661,6 +667,10 @@ test("launcher presses in an unreadable sign-in window instead of leaving it to 
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readStatus(sandbox).result, "window_press_success");
   assert.equal(server.state.online, true);
+  const connected = readCalls(sandbox).find((call) => call.startsWith("terminal-notifier") && call.includes("Wi-Fi Connected"));
+  assert.ok(connected, readCalls(sandbox).join("\n"));
+  assert.ok(connected.includes("-sender com."), connected);
+  assert.ok(!connected.includes("-open"), connected);
 });
 
 test("launcher never presses in a sign-in window that asks for a password", async (t) => {

@@ -143,9 +143,11 @@ One grouped notification updates in place:
 - **Wi-Fi Connected** when the portal is cleared (Glass)
 - **Wi-Fi needs a hand** with the reason, when it can't finish (Basso)
 
+With `terminal-notifier`, clicking a notification that has a link (the portal's page, or the Settings pane to fix) opens it directly; those notifications show terminal-notifier's icon. The rest show Public WiFi Handler's.
+
 ## Menu bar
 
-The Wi-Fi icon in the menu bar shows the state at a glance: online, clearing a portal, needs a hand (with an exclamation mark), paused, or crossed out when the agent has stopped checking. Its menu shows:
+A shield in the menu bar shows the state at a glance: a checkmark when online, circling arrows while clearing a portal, an exclamation mark when it needs a hand, a pause sign when paused, and a cross when there is no internet or the agent has stopped checking. It is a shield rather than a Wi-Fi fan so it is not mistaken for the system Wi-Fi icon. Its menu shows:
 
 - the network and the last check, and why it needs a hand when it does;
 - the last portal it cleared, how, and when;
