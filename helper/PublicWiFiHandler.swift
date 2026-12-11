@@ -309,11 +309,11 @@ enum Health {
 
   var symbols: [String] {
     switch self {
-    case .online: return ["wifi"]
+    case .online: return ["checkmark.shield"]
     case .working: return ["arrow.triangle.2.circlepath"]
     case .paused: return ["pause.circle"]
-    case .needsHand: return ["wifi.exclamationmark", "exclamationmark.triangle"]
-    case .offline, .notRunning: return ["wifi.slash"]
+    case .needsHand: return ["exclamationmark.shield", "exclamationmark.triangle"]
+    case .offline, .notRunning: return ["xmark.shield"]
     }
   }
 }

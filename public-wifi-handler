@@ -139,7 +139,12 @@ notify() {
   esac
 
   if command -v terminal-notifier >/dev/null 2>&1; then
-    local args=(-title "${title}" -message "${body}" -group "${NOTIFY_GROUP}" -sender "${NOTIFY_SENDER}")
+    local args=(-title "${title}" -message "${body}" -group "${NOTIFY_GROUP}")
+    if [[ -n "${click_url}" ]]; then
+      args+=(-open "${click_url}")
+    else
+      args+=(-sender "${NOTIFY_SENDER}")
+    fi
     if [[ -n "${subtitle}" ]]; then args+=(-subtitle "${subtitle}"); fi
     if [[ -n "${sound}" ]]; then args+=(-sound "${sound}"); fi
     terminal-notifier "${args[@]}" >/dev/null 2>&1 || true
