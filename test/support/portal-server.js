@@ -18,6 +18,10 @@ function readBody(request) {
   });
 }
 
+function cloudKeyOf(request) {
+  return request.headers["x-api-key"] || (request.headers.authorization || "").replace(/^Bearer /, "");
+}
+
 async function startPortalServer(scenario) {
   const state = {
     scenario,
@@ -26,6 +30,9 @@ async function startPortalServer(scenario) {
     requests: [],
     llm: null,
     llmPrompts: [],
+    cloud: null,
+    cloudPrompts: [],
+    cloudKey: "test-key",
     inbox: { creates: 0, aliases: [], messages: [] },
     mailLinks: (origin) => [`${origin}/confirm/tok1`, `${origin}/privacy`, "https://facebook.com/cityfree"],
     mailCodes: [],
@@ -102,7 +109,30 @@ async function startPortalServer(scenario) {
     }
 
     if (url.pathname === "/v1/models") {
+      if (cloudKeyOf(request) && cloudKeyOf(request) !== state.cloudKey) {
+        return response.writeHead(401, { "Content-Type": "application/json" }).end('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}');
+      }
       return response.writeHead(200, { "Content-Type": "application/json" }).end('{"data":[{"id":"stub"}]}');
+    }
+
+    if (url.pathname === "/v1/messages" && request.method === "POST") {
+      if (cloudKeyOf(request) !== state.cloudKey) {
+        return response.writeHead(401, { "Content-Type": "application/json" }).end('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}');
+      }
+      const body = JSON.parse(await readBody(request));
+      const prompt = body.messages.at(-1).content;
+      state.cloudPrompts.push({ prompt, system: body.system, tools: body.tools, model: body.model });
+      const [name, args] = state.cloud(prompt, state.cloudPrompts.length);
+      const message = {
+        id: "msg_stub",
+        type: "message",
+        role: "assistant",
+        model: body.model,
+        stop_reason: "tool_use",
+        content: [{ type: "tool_use", id: "toolu_stub", name, input: args }],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      };
+      return response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(message));
     }
 
     if (url.pathname === "/v1/chat/completions" && request.method === "POST") {
