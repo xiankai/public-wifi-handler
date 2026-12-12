@@ -10,6 +10,7 @@ A fork of [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi), ext
 - **Portal memory** per network name and router, for networks whose probes go quiet.
 - **Optional local LLM** for portals the clicker can't work out, running on your Mac, with an optional cloud model (Claude Haiku) behind it, reached over your phone's tether when the portal blocks it.
 - **Optional email-signup support** through an inbox service you run yourself.
+- **Optional sync** of recipes, inbox aliases and portal memory to a private git repo you choose, so a second Mac or a reinstall starts with them.
 - **A menu bar icon** showing whether you're online, what it last cleared and why it needs a hand, with pause and check-now buttons.
 - **Never** beats a CAPTCHA or enters payment details, passwords or phone numbers.
 
@@ -140,6 +141,23 @@ security add-generic-password -U -s public-wifi-handler-inbox -a inbox -w
 
 `PUBLIC_WIFI_INBOX_TOKEN` in the config file also works. With no URL or no token, nothing calls an inbox.
 
+## Optional: sync to a git repo
+
+Recipes, the inbox alias each portal uses and the per-network portal memory live only on this Mac. Point the handler at a private git repo and it keeps a copy there, so a reinstall or a second Mac starts with everything already learned:
+
+```sh
+PUBLIC_WIFI_SYNC_REPO="https://git.example.com/you/public-wifi-data.git"
+```
+
+While the Mac is online it syncs at most once an hour, through a checkout in its data folder, and never during a portal run. Git authenticates as it does in your terminal (a credential helper or an SSH key), and never prompts; don't put a token in the URL. Use a private repo: the aliases are real inbox addresses.
+
+- **Recipes** go both ways. When both sides have the same portal, the one used most recently wins.
+- **Inbox aliases** go both ways per portal host. If two Macs each gave a host an alias, both settle on the one given first, so a portal keeps one alias. The spare alias stays on the Mac that minted it.
+- **Portal memory** (`networks.tsv`) is backed up per Mac, and restored only onto a Mac that has none (the newest entry per network across the backups), so Forget This Network stays forgotten.
+- The inbox token and the Anthropic key stay in the Keychain and are never synced.
+
+Problems are logged and retried an hour later.
+
 ## Configuration
 
 Settings go in `~/.config/public-wifi-handler/config` as shell assignments. All are optional.
@@ -157,6 +175,9 @@ Settings go in `~/.config/public-wifi-handler/config` as shell assignments. All 
 | `PUBLIC_WIFI_CLOUD_MODEL` | | Cloud model to ask when the local one can't clear a portal, e.g. `claude-haiku-5-5`. |
 | `PUBLIC_WIFI_CLOUD_API_KEY` | | Anthropic API key, if not in the Keychain (service `public-wifi-handler-anthropic`). |
 | `PUBLIC_WIFI_CLOUD_SOURCE_ADDRESS`, `PUBLIC_WIFI_CLOUD_DNS_SERVERS` | | A tether address and DNS servers to reach the cloud model through, when it isn't an iPhone hotspot. |
+| `PUBLIC_WIFI_SYNC_REPO` | | Private git repo to sync recipes, aliases and portal memory with. |
+| `PUBLIC_WIFI_SYNC_BRANCH` | `main` | Branch to sync on. |
+| `PUBLIC_WIFI_SYNC_SECONDS` | `3600` | Least time between syncs. |
 | `PUBLIC_WIFI_INBOX_URL` | | Base URL of your inbox service. |
 | `PUBLIC_WIFI_INBOX_TOKEN` | | Inbox token, if not in the Keychain. |
 | `PUBLIC_WIFI_INBOX_WAIT_MS` | `120000` | How long to wait for a confirmation mail. |

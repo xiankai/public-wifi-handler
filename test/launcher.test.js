@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFile } = require("node:child_process");
+const { execFile, execFileSync } = require("node:child_process");
 const { ROOT, startPortalServer } = require("./support/portal-server");
 
 const STUBS = {
@@ -166,6 +166,26 @@ test("launcher mints one spare inbox alias while online, then leaves it be", asy
 
   await runLauncher(sandbox, server, { ...inbox, PUBLIC_WIFI_INBOX_TOP_UP_SECONDS: "0" });
   assert.equal(server.state.inbox.creates, 1);
+});
+
+test("launcher pushes portal data to the sync repo while online, at most once per interval", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  const remote = path.join(sandbox.dir, "sync-remote.git");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+  const recipeDir = path.join(sandbox.dir, "data", "recipes");
+  fs.mkdirSync(recipeDir, { recursive: true });
+  fs.writeFileSync(path.join(recipeDir, "cafe.example-1.json"), JSON.stringify({ version: 1, fingerprint: "cafe.example-1", steps: [{ action: "click" }] }));
+
+  const first = await runLauncher(sandbox, server, { PUBLIC_WIFI_SYNC_REPO: remote });
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(execFileSync("git", ["-C", remote, "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }), /recipes\/cafe\.example-1\.json/);
+
+  fs.writeFileSync(path.join(recipeDir, "later.example-1.json"), JSON.stringify({ version: 1, fingerprint: "later.example-1", steps: [{ action: "click" }] }));
+  await runLauncher(sandbox, server, { PUBLIC_WIFI_SYNC_REPO: remote });
+  assert.doesNotMatch(execFileSync("git", ["-C", remote, "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" }), /later/);
 });
 
 test("launcher without an inbox token never calls the inbox", async (t) => {

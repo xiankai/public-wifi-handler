@@ -66,6 +66,8 @@ export default function Home() {
             steps are saved and replayed on the next visit without the model,
             and the portal is remembered for that network name, so a quiet
             network at another branch of the same chain goes straight to it.
+            Point it at a private git repo and it keeps all of that there too,
+            so a reinstall or a second Mac starts with what it already learned.
             A menu bar icon shows whether you are online, what it last
             cleared and why it needs a hand, and lets you pause it or check
             now.

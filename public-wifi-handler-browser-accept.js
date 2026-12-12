@@ -35,6 +35,10 @@ if (url === "--choose-window-step") {
     console.log(JSON.stringify({ inbox: state }));
     process.exit(0);
   });
+} else if (url === "--sync") {
+  const { readSyncOptions, syncData } = require("./lib/sync");
+  console.log(JSON.stringify(syncData(readSyncOptions())));
+  process.exit(0);
 } else {
   const { runPortal, readOptions } = require("./lib/run");
   finish(runPortal(url, readOptions()), ({ exitCode, result }) => {
