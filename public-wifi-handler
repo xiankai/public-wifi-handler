@@ -17,6 +17,8 @@ RECIPE_DIR="${DATA_DIR}/recipes"
 ALIAS_FILE="${DATA_DIR}/aliases.json"
 NETWORKS_FILE="${DATA_DIR}/networks.tsv"
 LAST_INBOX_TOP_UP_FILE="${LOG_DIR}/public-wifi-handler.last-inbox-top-up"
+LAST_SYNC_FILE="${LOG_DIR}/public-wifi-handler.last-sync"
+SYNC_DIR="${DATA_DIR}/sync"
 SSID_CACHE_FILE="${LOG_DIR}/public-wifi-handler.ssid-cache"
 LAST_SUCCESS_FILE="${LOG_DIR}/public-wifi-handler.last-success"
 PAUSE_FILE="${DATA_DIR}/pause"
@@ -1152,6 +1154,26 @@ top_up_inbox_alias_if_due() {
   return 0
 }
 
+sync_data_if_due() {
+  local now last_sync output
+
+  [[ -n "${PUBLIC_WIFI_SYNC_REPO:-}" ]] || return 0
+  [[ -x "${BROWSER_ACCEPT_HELPER}" ]] && command -v node >/dev/null 2>&1 || return 0
+
+  now="$(date +%s)"
+  last_sync="$(cat "${LAST_SYNC_FILE}" 2>/dev/null || print 0)"
+  [[ $((now - last_sync)) -ge "${PUBLIC_WIFI_SYNC_SECONDS:-3600}" ]] || return 0
+  print -r -- "${now}" > "${LAST_SYNC_FILE}"
+
+  output="$(PUBLIC_WIFI_SYNC_DIR="${SYNC_DIR}" PUBLIC_WIFI_RECIPE_DIR="${RECIPE_DIR}" PUBLIC_WIFI_ALIAS_FILE="${ALIAS_FILE}" PUBLIC_WIFI_NETWORKS_FILE="${NETWORKS_FILE}" node "${BROWSER_ACCEPT_HELPER}" --sync 2>&1)"
+  case "${output}" in
+    *'"state":"pushed"'*) log "Synced portal data to the sync repo. ${output}" ;;
+    *'"state":"unchanged"'*) ;;
+    *) log "Could not sync portal data. output=${output}" ;;
+  esac
+  return 0
+}
+
 ROUTER_MAC="$(current_router_mac || true)"
 SSID="$(current_ssid || true)"
 WIFI_IP="$(current_wifi_ip || true)"
@@ -1174,6 +1196,7 @@ fi
 if online_check_success; then
   refresh_saved_login_if_due || true
   top_up_inbox_alias_if_due || true
+  sync_data_if_due || true
   if [[ "${REFRESHED_SAVED_LOGIN}" != "1" ]]; then
     write_status "online_no_captive"
   fi
