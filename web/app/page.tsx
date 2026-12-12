@@ -55,7 +55,9 @@ export default function Home() {
             both, and you only click Allow and flip one switch. If the
             clicker gets stuck and you have set up a local model, a small
             on-device LLM reads the page and picks the next click, limited to the
-            same rules. It never tries to beat a CAPTCHA: when a portal shows a
+            same rules. Behind it you can add Claude Haiku, which it reaches
+            through your phone&apos;s tether when the portal blocks the
+            internet. It never tries to beat a CAPTCHA: when a portal shows a
             bot check, it opens that page in a visible window, asks you to click
             the check, and carries on from there. With your own inbox service
             configured, a portal that asks for an email gets its own inbox

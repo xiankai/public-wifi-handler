@@ -8,7 +8,7 @@ A fork of [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi), ext
 - **A generic clicker** for any other portal: ticks the terms box, presses connect, in English or Japanese.
 - **Recipes:** every portal it clears is recorded and replayed on the next visit.
 - **Portal memory** per network name and router, for networks whose probes go quiet.
-- **Optional local LLM** for portals the clicker can't work out, running on your Mac.
+- **Optional local LLM** for portals the clicker can't work out, running on your Mac, with an optional cloud model (Claude Haiku) behind it, reached over your phone's tether when the portal blocks it.
 - **Optional email-signup support** through an inbox service you run yourself.
 - **A menu bar icon** showing whether you're online, what it last cleared and why it needs a hand, with pause and check-now buttons.
 - **Never** beats a CAPTCHA or enters payment details, passwords or phone numbers.
@@ -84,6 +84,30 @@ PUBLIC_WIFI_LLM_URL="http://127.0.0.1:11434/v1"
 PUBLIC_WIFI_LLM_MODEL="qwen3.5:4b"
 ```
 
+## Optional: a cloud model behind the local one
+
+When the local model gives up or isn't set up, the helper can ask a cloud model instead: Claude Haiku through the Anthropic API. It gets the same page text, numbered controls and tools, and none of the page address's query string, where portals put the Mac's MAC and IP addresses. A portal it clears becomes a recipe like any other.
+
+A portal usually blocks the API until you are through it, so the helper tries three ways out, in order, with a 3-second probe each:
+
+1. **Your iPhone's tether.** Any interface with a Personal Hotspot address (`172.20.10.x`, USB or Bluetooth) carries the cloud calls only, with the phone's DNS. Everything else stays on the Wi-Fi.
+2. **The Wi-Fi itself**, which works on portals that let traffic out for a while before you finish (an email-signup portal's 15-minute window, say).
+3. **The default route**, when Apple's sign-in window isn't holding the Wi-Fi.
+
+If none answers, the run ends as it would without a cloud model. To turn it on, add to the config file:
+
+```sh
+PUBLIC_WIFI_CLOUD_MODEL="claude-haiku-5-5"
+```
+
+and store an Anthropic API key in your login Keychain (this prompts for it):
+
+```sh
+security add-generic-password -U -s public-wifi-handler-anthropic -a anthropic -w
+```
+
+`PUBLIC_WIFI_CLOUD_API_KEY` in the config file also works. Each portal costs a few Haiku calls at most, and only on portals with no recipe that the local model could not clear.
+
 ## Optional: email-signup portals with your own inbox
 
 City and area Wi-Fi often asks for an email address and sends a confirmation link. With an inbox service configured, the helper handles these too:
@@ -130,6 +154,9 @@ Settings go in `~/.config/public-wifi-handler/config` as shell assignments. All 
 | `PUBLIC_WIFI_HANDOFF_TIMEOUT_MS` | `180000` | How long to wait for you to click a bot check; `0` turns the visible window off. |
 | `PUBLIC_WIFI_LLM_MODEL_PATH` | | GGUF model to run with `llama-server`. |
 | `PUBLIC_WIFI_LLM_URL`, `PUBLIC_WIFI_LLM_MODEL` | | An OpenAI-compatible server and model name instead. |
+| `PUBLIC_WIFI_CLOUD_MODEL` | | Cloud model to ask when the local one can't clear a portal, e.g. `claude-haiku-5-5`. |
+| `PUBLIC_WIFI_CLOUD_API_KEY` | | Anthropic API key, if not in the Keychain (service `public-wifi-handler-anthropic`). |
+| `PUBLIC_WIFI_CLOUD_SOURCE_ADDRESS`, `PUBLIC_WIFI_CLOUD_DNS_SERVERS` | | A tether address and DNS servers to reach the cloud model through, when it isn't an iPhone hotspot. |
 | `PUBLIC_WIFI_INBOX_URL` | | Base URL of your inbox service. |
 | `PUBLIC_WIFI_INBOX_TOKEN` | | Inbox token, if not in the Keychain. |
 | `PUBLIC_WIFI_INBOX_WAIT_MS` | `120000` | How long to wait for a confirmation mail. |
@@ -204,6 +231,7 @@ rm -f "$HOME/.local/bin/public-wifi-handler"
 rm -rf "$HOME/.local/share/public-wifi-handler"
 rm -rf "$HOME/Library/Application Support/public-wifi-handler"
 security delete-generic-password -s public-wifi-handler-inbox
+security delete-generic-password -s public-wifi-handler-anthropic
 tccutil reset Accessibility "com.$USER.publicwifihandler"
 ```
 
