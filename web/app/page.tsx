@@ -39,8 +39,8 @@ export default function Home() {
             invisible.
           </p>
           <p>
-            It checks every 30 seconds, notices the Starbucks, DOUTOR, and
-            Tully&apos;s/USEN portals through Apple&apos;s hotspot probe, then taps
+            It checks every 30 seconds, notices the Starbucks, DOUTOR, Café de Crié,
+            and Tully&apos;s/USEN portals through Apple&apos;s hotspot probe, then taps
             the right buttons with headless Chromium or the local portal API.
             Any other portal gets a generic clicker that accepts the terms and
             presses connect, stops if it asks for payment, a phone number, a
@@ -88,6 +88,7 @@ export default function Home() {
             <code>Wi2_Free</code>
             <code>Wi2free</code>
             <code>Wi2</code>
+            <code>.cafe_de_crie_wifi</code>
             <code>tullys_Wi-Fi</code>
             <code>any other portal (generic)</code>
           </span>

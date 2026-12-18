@@ -27,6 +27,21 @@ test("click-through portal: ticks the terms box, skips the newsletter, clicks Co
   assert.deepEqual(run.server.state.submissions, [{ session: "abc123", terms: "yes" }]);
 });
 
+test("Wi2 landing page: goes to the brand's consent page and clicks Accept", async (t) => {
+  const server = await startPortalServer("wi2-index");
+  t.after(() => server.close());
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "portal-capture-"));
+  t.after(() => fs.rmSync(captureDir, { recursive: true, force: true }));
+  const run = await runHelper(`${server.origin}/freewifi/cafe-de-wifi/landing-static.html`, {
+    PUBLIC_WIFI_CAPTURE_DIR: captureDir,
+    PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
+  });
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.equal(run.result.result, "cleared");
+  assert.deepEqual(run.result.clicked, ["Accept"]);
+  assert.equal(server.state.online, true);
+});
+
 test("two-step portal: clicks Connect then Accept", async (t) => {
   const run = await runScenario(t, "two-step");
   assert.equal(run.code, 0, run.stdout + run.stderr);

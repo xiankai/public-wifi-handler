@@ -26,7 +26,7 @@ SSID_CACHE_SECONDS="${PUBLIC_WIFI_SSID_CACHE_SECONDS:-600}"
 INBOX_TOP_UP_SECONDS="${PUBLIC_WIFI_INBOX_TOP_UP_SECONDS:-3600}"
 GENERIC_BACKOFF_SECONDS="${PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS:-600}"
 CAPTURE_KEEP_COUNT=30
-TARGET_SSIDS=("DOUTOR_FREE_Wi-Fi" "at_STARBUCKS_Wi2" "Wi2_Free" "Wi2free" "Wi2" "tullys_Wi-Fi")
+TARGET_SSIDS=("DOUTOR_FREE_Wi-Fi" "at_STARBUCKS_Wi2" "Wi2_Free" "Wi2free" "Wi2" "tullys_Wi-Fi" ".cafe_de_crie_wifi")
 TARGET_HOSTS=("service.wi2.ne.jp" "10[.]1[.]1[.]100")
 CAPTIVE_CHECK_URL="${PUBLIC_WIFI_CAPTIVE_CHECK_URL:-http://captive.apple.com/hotspot-detect.html}"
 GENERAL_CHECK_URL="${PUBLIC_WIFI_GENERAL_CHECK_URL:-http://example.com/}"
@@ -424,7 +424,7 @@ network_is_possible_target() {
 
 target_regex() {
   local IFS="|"
-  print -r -- "DOUTOR_FREE_Wi-Fi|at_STARBUCKS_Wi2|tullys_Wi-Fi|TULLY|Wi2 Free Wi-Fi Service|USEN Free Wi-Fi|USEN CORPORATION|${TARGET_HOSTS[*]}"
+  print -r -- "DOUTOR_FREE_Wi-Fi|at_STARBUCKS_Wi2|tullys_Wi-Fi|\\.cafe_de_crie_wifi|TULLY|Wi2 Free Wi-Fi Service|USEN Free Wi-Fi|USEN CORPORATION|${TARGET_HOSTS[*]}"
 }
 
 portal_is_usen_local() {
@@ -1338,7 +1338,7 @@ on runUsenNativeFlow(windowRef, birthYear, genderValue)
   return false
 end runUsenNativeFlow
 
-set targetNeedles to {"DOUTOR_FREE_Wi-Fi", "at_STARBUCKS_Wi2", "tullys_Wi-Fi", "service.wi2.ne.jp", "10.1.1.100", "Wi2 Free Wi-Fi Service", "USEN Free Wi-Fi", "USEN CORPORATION"}
+set targetNeedles to {"DOUTOR_FREE_Wi-Fi", "at_STARBUCKS_Wi2", "tullys_Wi-Fi", ".cafe_de_crie_wifi", "service.wi2.ne.jp", "10.1.1.100", "Wi2 Free Wi-Fi Service", "USEN Free Wi-Fi", "USEN CORPORATION"}
 set buttonLabels to {"Accept", "Connect", "Connect to the internet", "Continue to proceed", "Agree", "Next", "Start", "同意する", "接続", "次へ", "開始"}
 
 tell application "System Events"
