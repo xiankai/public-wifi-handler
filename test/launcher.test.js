@@ -378,6 +378,16 @@ test("launcher treats a tuned network name as a target without any IP range", as
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /target-like Wi2 network/);
 });
 
+test("launcher treats Cafe de Crie's network name as a Wi2 target", async (t) => {
+  const sandbox = makeSandbox(t, { ...ROUTER, open: accessHelperStub({ "--ssid": "ssid=.cafe_de_crie_wifi" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /target-like Wi2 network/);
+});
+
 const WIFI_DEVICE = {
   ...ROUTER,
   networksetup: `[ "$1" = "-listallhardwareports" ] && printf 'Hardware Port: Wi-Fi\\nDevice: en0\\n'; exit 0`,

@@ -144,6 +144,12 @@ async function startPortalServer(scenario) {
       return response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ choices: [{ message }] }));
     }
 
+    if (/^\/freewifi\/[^/]+\/(?:landing(?:-static)?\.html|index\.html)$/.test(url.pathname)) {
+      const name = url.pathname.endsWith("/index.html") ? "wi2-index.html" : "wi2-landing-static.html";
+      const file = path.join(PORTALS, name);
+      return response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fs.readFileSync(file));
+    }
+
     if (url.pathname.startsWith("/portal/")) {
       const file = path.join(PORTALS, `${path.basename(url.pathname)}.html`);
       if (!fs.existsSync(file)) return response.writeHead(404).end("missing fixture");

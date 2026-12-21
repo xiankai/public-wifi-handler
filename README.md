@@ -4,7 +4,7 @@
 
 A fork of [chen-rn/annoying-wifi](https://github.com/chen-rn/annoying-wifi), extended into a general-purpose portal handler.
 
-- **Tuned flows** for DOUTOR, Starbucks (Wi2) and Tully's/USEN in Japan: `DOUTOR_FREE_Wi-Fi`, `at_STARBUCKS_Wi2`, `Wi2_Free`, `Wi2free`, `Wi2` and `tullys_Wi-Fi`.
+- **Tuned flows** for DOUTOR, Starbucks (Wi2), Café de Crié (Wi2) and Tully's/USEN in Japan: `DOUTOR_FREE_Wi-Fi`, `at_STARBUCKS_Wi2`, `Wi2_Free`, `Wi2free`, `Wi2`, `.cafe_de_crie_wifi` and `tullys_Wi-Fi`.
 - **A generic clicker** for any other portal: ticks the terms box, presses connect, in English or Japanese.
 - **Recipes:** every portal it clears is recorded and replayed on the next visit.
 - **Portal memory** per network name and router, for networks whose probes go quiet.
