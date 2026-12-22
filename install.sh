@@ -178,7 +178,7 @@ write_app_icon() {
 }
 
 build_app_bundle() {
-  local previous_requirement
+  local previous_requirement previous_bundle
   SIGNING_IDENTITY="-"
   if [[ -n "${SIGNING_TEAM}" ]]; then
     if ! SIGNING_IDENTITY="$(signing_identity_for_team "${SIGNING_TEAM}")"; then
@@ -191,7 +191,8 @@ build_app_bundle() {
     fi
   fi
   previous_requirement="$(app_requirement || true)"
-  rm -rf "${APP_BUNDLE}"
+  previous_bundle="$(mktemp -d)/previous.app"
+  if [[ -e "${APP_BUNDLE}" ]]; then mv "${APP_BUNDLE}" "${previous_bundle}"; fi
   mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
   app_info_plist > "${CONTENTS}/Info.plist"
   plutil -lint "${CONTENTS}/Info.plist" >/dev/null
@@ -207,9 +208,12 @@ build_app_bundle() {
     return 1
   fi
   if ! sign_app_bundle; then
-    echo "Signing Public WiFi Handler.app failed. Fix the error above and rerun." >&2
+    rm -rf "${APP_BUNDLE}"
+    if [[ -e "${previous_bundle}" ]]; then mv "${previous_bundle}" "${APP_BUNDLE}"; fi
+    echo "Signing Public WiFi Handler.app failed, so the installed app was left as it was. Fix the error above and rerun." >&2
     return 1
   fi
+  rm -rf "${previous_bundle:h}"
   if [[ "$(app_requirement)" != "${previous_requirement}" ]]; then
     tccutil reset Accessibility "${SENDER_ID}" >/dev/null 2>&1 || true
   fi
