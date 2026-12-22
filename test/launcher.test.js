@@ -321,7 +321,7 @@ test("launcher reads the window address through the Public WiFi Handler helper w
   assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
 });
 
-test("launcher asks for Accessibility once when the helper is not trusted", async (t) => {
+test("launcher asks for sign-in window access once when the helper is not trusted", async (t) => {
   const sandbox = makeSandbox(t, { ...WINDOW_OPEN, open: accessHelperStub({ "--portal-url": "not_trusted", "--check-access": "not_trusted" }) });
   const server = await startPortalServer("click-through");
   t.after(() => server.close());
@@ -333,14 +333,14 @@ test("launcher asks for Accessibility once when the helper is not trusted", asyn
   assert.equal(readStatus(sandbox).result, "portal_window_needs_accessibility");
   const calls = readCalls(sandbox);
   assert.ok(!calls.some((call) => /^osascript /.test(call)), calls.join("\n"));
-  const notice = calls.find((call) => call.includes("Turn on Public WiFi Handler in Accessibility"));
+  const notice = calls.find((call) => call.includes("Let Public WiFi Handler control Captive Network Assistant"));
   assert.ok(notice, calls.join("\n"));
   assert.match(notice, /-open x-apple\.systempreferences:\S*Privacy_Accessibility/);
   assert.ok(!notice.includes("-sender"), notice);
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.click-url"), "utf8"), /Privacy_Accessibility/);
 
   await runLauncher(sandbox, server, env);
-  assert.equal(readCalls(sandbox).filter((call) => call.includes("Turn on Public WiFi Handler")).length, 1);
+  assert.equal(readCalls(sandbox).filter((call) => call.includes("Let Public WiFi Handler control")).length, 1);
 });
 
 test("launcher takes another look when the sign-in window opens after the probes gave up", async (t) => {

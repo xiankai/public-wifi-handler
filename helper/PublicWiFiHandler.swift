@@ -7,9 +7,15 @@ let captiveBundleIDs = ["com.apple.CaptiveNetworkAssistant"]
 let clickURLFile = FileManager.default.homeDirectoryForCurrentUser
   .appendingPathComponent("Library/Logs/public-wifi-handler.click-url")
 
-func isTrusted(prompting: Bool) -> Bool {
-  let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-  return AXIsProcessTrustedWithOptions([key: prompting] as CFDictionary)
+func targetAppsOptionKey() -> String? {
+  let anyLoadedLibrary = UnsafeMutableRawPointer(bitPattern: -2)
+  return dlsym(anyLoadedLibrary, "kAXTrustedCheckOptionTargetBundleIdentifier")?.load(as: CFString.self) as String?
+}
+
+func canControl(_ bundleIDs: [String], prompting: Bool) -> Bool {
+  var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompting]
+  if let key = targetAppsOptionKey() { options[key] = bundleIDs }
+  return AXIsProcessTrustedWithOptions(options as CFDictionary)
 }
 
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
@@ -341,7 +347,7 @@ indirect enum Entry {
 
 let needsHandReasons = [
   "generic_portal_backoff": "A portal it could not clear; it tries again in a few minutes",
-  "portal_window_needs_accessibility": "Turn on Accessibility so it can read Apple's sign-in window",
+  "portal_window_needs_accessibility": "Allow it to read Apple's sign-in window",
   "portal_window_unidentified": "Finish it in Apple's sign-in window",
   "portal_detected_but_no_window": "Found a portal, but no sign-in window appeared",
   "native_popup_needs_accessibility_permission": "Turn on Accessibility so it can tap the portal",
@@ -381,7 +387,7 @@ struct Snapshot {
       recipeFiles: (try? FileManager.default.contentsOfDirectory(atPath: recipesDir.path)) ?? [],
       config: config,
       inboxTokenInKeychain: services.contains { !$0.isEmpty && keychainHasItem(service: $0) },
-      accessibilityAllowed: isTrusted(prompting: false),
+      accessibilityAllowed: canControl(captiveBundleIDs, prompting: false),
       locationAllowed: locationAllowed
     )
   }
@@ -479,7 +485,7 @@ struct Snapshot {
     entries.append(.action("Forget This Network", .forgetNetwork, !remembered.isEmpty))
     entries.append(.separator)
     entries.append(.action("Location: \(locationAllowed ? "allowed" : "not allowed")", .openLocationSettings, true))
-    entries.append(.action("Accessibility: \(accessibilityAllowed ? "allowed" : "not allowed")", .openAccessibilitySettings, true))
+    entries.append(.action("Sign-in window access: \(accessibilityAllowed ? "allowed" : "not allowed")", .openAccessibilitySettings, true))
     entries.append(.info("Local model: \(modelSet ? "set" : "not set") · Inbox: \(inboxSet ? "set" : "not set")"))
     entries.append(.separator)
     entries.append(.action("Check Now", .checkNow, true))
@@ -627,7 +633,7 @@ switch arguments.first {
 case "--request-access":
   let location = LocationPermission()
   location.request(waitingUpTo: 150)
-  let accessibility = isTrusted(prompting: true) ? "trusted" : "not_trusted"
+  let accessibility = canControl(captiveBundleIDs, prompting: true) ? "trusted" : "not_trusted"
   print("location=\(location.statusName) accessibility=\(accessibility)")
 case "--ssid":
   let location = LocationPermission()
@@ -646,37 +652,37 @@ case "--menu-text":
   let location = LocationPermission()
   print(Snapshot.load(locationAllowed: location.isAuthorized).entries.flatMap(\.textLines).joined(separator: "\n"))
 case "--check-access":
-  let trusted = isTrusted(prompting: false)
+  let trusted = canControl(captiveBundleIDs, prompting: false)
   print(trusted ? "trusted" : "not_trusted")
   exit(trusted ? 0 : 2)
 case "--portal-url":
-  guard isTrusted(prompting: false) else {
+  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
+  guard canControl(bundleIDs, prompting: false) else {
     print("not_trusted")
     exit(2)
   }
-  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
   guard let url = portalURL(bundleIDs: bundleIDs) else {
     print("no_url")
     exit(1)
   }
   print(url.absoluteString)
 case "--window-controls":
-  guard isTrusted(prompting: false) else {
+  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
+  guard canControl(bundleIDs, prompting: false) else {
     print("not_trusted")
     exit(2)
   }
-  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
   guard let page = portalPage(bundleIDs: bundleIDs) else {
     print("no_window")
     exit(1)
   }
   print(pageJSON(page, url: portalURL(bundleIDs: bundleIDs)))
 case "--press-control":
-  guard isTrusted(prompting: false) else {
+  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
+  guard canControl(bundleIDs, prompting: false) else {
     print("not_trusted")
     exit(2)
   }
-  let bundleIDs = value(after: "--app", in: arguments).map { [$0] } ?? captiveBundleIDs
   guard arguments.count >= 3, let index = Int(arguments[1]) else {
     print("usage")
     exit(64)

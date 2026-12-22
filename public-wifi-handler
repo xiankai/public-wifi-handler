@@ -624,7 +624,7 @@ portal_window_url_from_helper() {
       return 0
       ;;
     not_trusted)
-      log "Public WiFi Handler needs Accessibility permission to read the sign-in window's address. ssid=${SSID:-unknown}"
+      log "Public WiFi Handler needs permission to control Captive Network Assistant to read the sign-in window's address. ssid=${SSID:-unknown}"
       ;;
     *)
       log "Could not read the sign-in window's address. ssid=${SSID:-unknown} answer=${answer:-none}"
@@ -887,7 +887,7 @@ press_in_window() {
     case "${page}" in
       not_trusted)
         WINDOW_PRESS_RESULT="needs_accessibility"
-        log "Public WiFi Handler needs Accessibility permission to press buttons in the sign-in window. ssid=${SSID:-unknown}"
+        log "Public WiFi Handler needs permission to control Captive Network Assistant to press buttons in the sign-in window. ssid=${SSID:-unknown}"
         return 1
         ;;
       "{"*) ;;
@@ -1267,7 +1267,7 @@ if [[ "${PORTAL_DETECTED}" != "1" ]] && ! network_is_possible_target "${SSID}"; 
   fi
   if access_helper_lacks_permission; then
     leave_window_to_owner "portal_window_needs_accessibility" \
-      "Turn on Public WiFi Handler in Accessibility so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"
+      "Let Public WiFi Handler control Captive Network Assistant so it can read this portal." "${ACCESSIBILITY_SETTINGS_URL}"
   fi
   leave_window_to_owner "portal_window_unidentified" "Couldn't read this portal. Finish it in Apple's sign-in window."
 fi
