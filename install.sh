@@ -166,14 +166,33 @@ if [[ ! -x "${APP_EXECUTABLE}" || "$(cat "${APP_STAMP_FILE}" 2>/dev/null)" != "$
 fi
 [[ -x "${LSREGISTER}" ]] && "${LSREGISTER}" -f "${APP_BUNDLE}" >/dev/null 2>&1 || true
 
+macos_limits_control_to_chosen_apps() {
+  autoload -Uz is-at-least
+  is-at-least 27.3 "$(sw_vers -productVersion)"
+}
+
+guide_window_access() {
+  echo "Sign-in window access: not allowed yet. Everything else works without it."
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" || true
+  if ! macos_limits_control_to_chosen_apps; then
+    echo "  In the System Settings window that just opened, turn on Public WiFi Handler."
+    return 0
+  fi
+  open -R "/System/Library/CoreServices/Captive Network Assistant.app" || true
+  echo "  System Settings and a Finder window just opened. To allow only Apple's sign-in window:"
+  echo "    1. In System Settings, click the details button next to Public WiFi Handler."
+  echo "    2. Click + in the sheet, then drag Captive Network Assistant from Finder into the Open window and click Open."
+  echo "    3. Choose Always if asked, then click Done."
+  echo "  Don't turn on control of your entire Mac; the app doesn't need it."
+}
+
 request_permissions() {
   file "${APP_EXECUTABLE}" | grep -q "Mach-O" || return 0
   local answer_file answer
   answer_file="$(mktemp -t public-wifi-handler-access.XXXXXX)"
-  echo "Public WiFi Handler needs two permissions. macOS may show two dialogs now:"
-  echo "  1. Location: click Allow. It is used only to read the Wi-Fi network's name."
-  echo "  2. Apple's sign-in window: open System Settings and let Public WiFi Handler control Captive Network Assistant."
-  echo "     On macOS 27.3 and later, choose only that app. Before that, turn on Public WiFi Handler under Accessibility."
+  echo "Public WiFi Handler needs two permissions:"
+  echo "  1. Location: click Allow if macOS asks. It is used only to read the Wi-Fi network's name."
+  echo "  2. Control of Captive Network Assistant, to read and press Apple's sign-in window."
   open -n -W -g --stdout "${answer_file}" "${APP_BUNDLE}" --args --request-access >/dev/null 2>&1 || true
   repeat 1600; do
     [[ -s "${answer_file}" ]] && break
@@ -188,7 +207,7 @@ request_permissions() {
   esac
   case "${answer}" in
     *accessibility=trusted*) echo "Sign-in window access: allowed." ;;
-    *) echo "Sign-in window access: not allowed yet. Let Public WiFi Handler control Captive Network Assistant in the System Settings pane macOS offered to open." ;;
+    *) guide_window_access ;;
   esac
 }
 
