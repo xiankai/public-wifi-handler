@@ -150,6 +150,34 @@ test("launcher reports online without touching the portal helper", async (t) => 
   assert.ok(!server.state.requests.some((request) => request.includes("/portal/")));
 });
 
+test("launcher stays quiet when one online check fails but the probes answer normally", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  server.state.droppedCaptiveChecks = 1;
+
+  const run = await runLauncher(sandbox, server);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(server.state.droppedCaptiveChecks, 0);
+  assert.equal(readStatus(sandbox).result, "online_no_captive");
+  assert.deepEqual(captureRuns(sandbox), []);
+  assert.ok(!readCalls(sandbox).some((call) => /^(terminal-notifier|open|osascript) /.test(call)), readCalls(sandbox).join("\n"));
+  assert.ok(!fs.existsSync(path.join(sandbox.logs, "public-wifi-handler.generic-backoff")));
+});
+
+test("launcher still clears a portal that replaces Apple's page while the other probes answer normally", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.replacesCaptivePage = true;
+
+  const run = await runLauncher(sandbox, server);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "browser_accept_success");
+  assert.equal(server.state.online, true);
+});
+
 test("launcher mints one spare inbox alias while online, then leaves it be", async (t) => {
   const sandbox = makeSandbox(t);
   const server = await startPortalServer("click-through");
@@ -376,6 +404,18 @@ test("launcher treats a tuned network name as a target without any IP range", as
   const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
   assert.equal(run.code, 0, run.stderr);
   assert.match(fs.readFileSync(path.join(sandbox.logs, "public-wifi-handler.log"), "utf8"), /target-like Wi2 network/);
+});
+
+test("launcher treats a target network as captive when only Apple's page passes", async (t) => {
+  const sandbox = makeSandbox(t, { ...ROUTER, open: accessHelperStub({ "--ssid": "ssid=at_STARBUCKS_Wi2" }) });
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  server.state.generalProbesDown = true;
+
+  const run = await runLauncher(sandbox, server, fakeAccessApp(sandbox));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readStatus(sandbox).result, "portal_detected_but_no_window");
 });
 
 const WIFI_DEVICE = {
