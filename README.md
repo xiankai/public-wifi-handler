@@ -173,6 +173,7 @@ Settings go in `~/.config/public-wifi-handler/config` as shell assignments. All 
 | `PUBLIC_WIFI_GENDER` | `Male` | Option picked in gender dropdowns. |
 | `PUBLIC_WIFI_PROBE_RETRY_SECONDS` | `45` | How long to retry silent probes while Apple's sign-in window is open. |
 | `PUBLIC_WIFI_WINDOW_WAIT_SECONDS` | `5` | How long to wait for Apple's sign-in window to appear before pressing in it. |
+| `PUBLIC_WIFI_SIGNING_TEAM` | unset | Team ID of the certificate the installer signs the app with, so its permissions survive rebuilds. |
 | `PUBLIC_WIFI_GENERIC_BACKOFF_SECONDS` | `600` | How long a failed portal host is left alone. |
 | `PUBLIC_WIFI_HANDOFF_TIMEOUT_MS` | `180000` | How long to wait for you to click a bot check; `0` turns the visible window off. |
 | `PUBLIC_WIFI_LLM_MODEL_PATH` | | GGUF model to run with `llama-server`. |
@@ -235,7 +236,15 @@ open "$HOME/Library/Logs/public-wifi-handler-captures"
 
 Every failed browser attempt keeps a capture folder with numbered HTML and PNG snapshots and a `result.json` of what it tried. Only the newest 30 are kept. `install.sh` also links the logs, recipes and aliases into a gitignored `logs/` folder in the checkout.
 
-`Public WiFi Handler.app` is ad-hoc signed, so rebuilding it makes macOS forget its access to Apple's sign-in window. It is rebuilt only when its source, icon or compiler changes, and the installer asks again when it is.
+`Public WiFi Handler.app` is rebuilt only when its source, icon, compiler or signing team changes. It is ad-hoc signed by default, so macOS treats each rebuild as a new app and forgets its permissions, and the installer asks again.
+
+To keep the permissions across rebuilds, sign it with your own Apple Development certificate (Xcode creates one for any Apple Account). Put its team ID in the config file and rerun `./install.sh`:
+
+```sh
+PUBLIC_WIFI_SIGNING_TEAM=ABCDE12345
+```
+
+Grant the permissions once more after the switch. A renewed certificate from the same team counts as the same app. If no valid certificate matches, the installer says so and leaves the installed app as it is.
 
 ## Development
 

@@ -97,9 +97,58 @@ app_info_plist() {
 EOF
 }
 
+configured_signing_team() {
+  (
+    set +eu
+    [[ -f "${CONFIG_FILE}" ]] && source "${CONFIG_FILE}" >/dev/null 2>&1
+    print -r -- "${PUBLIC_WIFI_SIGNING_TEAM:-}"
+  )
+}
+
+certificate_team() {
+  security find-certificate -a -Z -p \
+    | awk -v hash="$1" '/^SHA-1 hash:/ { wanted = ($3 == hash) } wanted && /BEGIN CERT/, /END CERT/' \
+    | openssl x509 -noout -subject -nameopt multiline 2>/dev/null \
+    | awk '/organizationalUnitName/ { print $3; exit }'
+}
+
+signing_identity_for_team() {
+  local hash
+  for hash in $(security find-identity -v -p codesigning | awk '$2 ~ /^[0-9A-F]+$/ && length($2) == 40 { print $2 }'); do
+    [[ "$(certificate_team "${hash}")" == "$1" ]] || continue
+    print -r -- "${hash}"
+    return 0
+  done
+  return 1
+}
+
+can_sign_with() {
+  local sample result=0
+  sample="$(mktemp -t public-wifi-handler-signing.XXXXXX)"
+  cp /usr/bin/true "${sample}"
+  codesign --force --timestamp=none --sign "$1" "${sample}" || result=1
+  rm -f "${sample}"
+  return "${result}"
+}
+
+sign_app_bundle() {
+  if [[ "${SIGNING_IDENTITY}" == "-" ]]; then
+    codesign --force --sign - --identifier "${SENDER_ID}" "${APP_BUNDLE}"
+    return
+  fi
+  codesign --force --timestamp=none --sign "${SIGNING_IDENTITY}" --identifier "${SENDER_ID}" \
+    --requirements "=designated => identifier \"${SENDER_ID}\" and anchor apple generic and certificate leaf[subject.OU] = \"${SIGNING_TEAM}\"" \
+    "${APP_BUNDLE}"
+}
+
+app_requirement() {
+  codesign -d -r- "${APP_BUNDLE}" 2>/dev/null | sed -n 's/^#* *designated => //p'
+}
+
 app_bundle_stamp() {
   {
     app_info_plist
+    if [[ -n "${SIGNING_TEAM}" ]]; then print -r -- "signing team ${SIGNING_TEAM}"; fi
     if command -v swiftc >/dev/null 2>&1; then swiftc --version 2>&1; cat "${HELPER_SOURCE}"; fi
     if [[ -f "${ROOT_DIR}/assets/icon.png" ]]; then shasum -a 256 < "${ROOT_DIR}/assets/icon.png"; fi
   } | shasum -a 256 | awk '{ print $1 }'
@@ -129,10 +178,21 @@ write_app_icon() {
 }
 
 build_app_bundle() {
-  if [[ -e "${APP_BUNDLE}" ]]; then
-    tccutil reset Accessibility "${SENDER_ID}" >/dev/null 2>&1 || true
+  local previous_requirement previous_bundle
+  SIGNING_IDENTITY="-"
+  if [[ -n "${SIGNING_TEAM}" ]]; then
+    if ! SIGNING_IDENTITY="$(signing_identity_for_team "${SIGNING_TEAM}")"; then
+      echo "No valid code signing certificate for team ${SIGNING_TEAM} (PUBLIC_WIFI_SIGNING_TEAM), so Public WiFi Handler.app was not rebuilt." >&2
+      return 1
+    fi
+    if ! can_sign_with "${SIGNING_IDENTITY}"; then
+      echo "macOS refused to sign with the certificate for team ${SIGNING_TEAM}, so Public WiFi Handler.app was not rebuilt. Rerun and allow codesign to use the key." >&2
+      return 1
+    fi
   fi
-  rm -rf "${APP_BUNDLE}"
+  previous_requirement="$(app_requirement || true)"
+  previous_bundle="$(mktemp -d)/previous.app"
+  if [[ -e "${APP_BUNDLE}" ]]; then mv "${APP_BUNDLE}" "${previous_bundle}"; fi
   mkdir -p "${CONTENTS}/MacOS" "${CONTENTS}/Resources"
   app_info_plist > "${CONTENTS}/Info.plist"
   plutil -lint "${CONTENTS}/Info.plist" >/dev/null
@@ -147,7 +207,16 @@ build_app_bundle() {
     echo "Compiling the Accessibility helper failed, so Public WiFi Handler.app has none. Fix the error above and rerun." >&2
     return 1
   fi
-  codesign --force --sign - --identifier "${SENDER_ID}" "${APP_BUNDLE}" >/dev/null 2>&1
+  if ! sign_app_bundle; then
+    rm -rf "${APP_BUNDLE}"
+    if [[ -e "${previous_bundle}" ]]; then mv "${previous_bundle}" "${APP_BUNDLE}"; fi
+    echo "Signing Public WiFi Handler.app failed, so the installed app was left as it was. Fix the error above and rerun." >&2
+    return 1
+  fi
+  rm -rf "${previous_bundle:h}"
+  if [[ "$(app_requirement)" != "${previous_requirement}" ]]; then
+    tccutil reset Accessibility "${SENDER_ID}" >/dev/null 2>&1 || true
+  fi
   echo "Built Public WiFi Handler.app with its Accessibility helper."
 }
 
@@ -155,6 +224,7 @@ quit_menu_bar() {
   pkill -f "${APP_EXECUTABLE} --menu-bar" >/dev/null 2>&1 || true
 }
 
+SIGNING_TEAM="$(configured_signing_team)"
 APP_STAMP="$(app_bundle_stamp)"
 quit_menu_bar
 if [[ ! -x "${APP_EXECUTABLE}" || "$(cat "${APP_STAMP_FILE}" 2>/dev/null)" != "${APP_STAMP}" ]]; then
