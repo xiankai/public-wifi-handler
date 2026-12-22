@@ -29,9 +29,14 @@ The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler
 | Permission | Why |
 |---|---|
 | **Location** | macOS hides the Wi-Fi network's name from apps without it. It is used only to read that name. |
-| **Accessibility** | Lets the app read Apple's own Wi-Fi sign-in window and press the portal's button inside it. |
+| **Control of Captive Network Assistant** | Lets the app read Apple's own Wi-Fi sign-in window and press the portal's button inside it. |
 
-Click **Allow** for Location and turn on **Public WiFi Handler** in the Accessibility pane. Everything else works without them. Upgrading from annoying-wifi moves your settings, recipes and inbox aliases across.
+Click **Allow** for Location. The second permission is under Privacy & Security in System Settings, and everything else works without it:
+
+- **macOS 27.3 and later:** in **System & App Protection Override**, let **Public WiFi Handler** control only **Captive Network Assistant**. It doesn't need control of your entire Mac.
+- **Earlier versions:** turn on **Public WiFi Handler** under **Accessibility**. Those versions can't limit it to one app.
+
+Upgrading from annoying-wifi moves your settings, recipes and inbox aliases across.
 
 ## How it works
 
@@ -48,7 +53,7 @@ When the probes get no answer at all but the window is open, the launcher retrie
 
 When the helper hasn't cleared the portal and the window is open, or the window's address can't be read, the launcher presses the portal's button inside the window. It reads the window's buttons, checkboxes and fields through Public WiFi Handler.app and applies the generic clicker's rules: tick the terms box, press accept/connect/start, skip cancel, paid and social-login buttons, and stop on card, password, phone or bot-check pages, or on any empty text field, since it never types. Because the click happens in Apple's window, macOS notices the network is open straight away. It does not fill in dropdowns; on a page that needs them it leaves the window to you with one notification.
 
-The tuned café fallback also clicks inside Apple's window, through `osascript`, which needs its own Accessibility entry. It is the only path that clicks at fixed positions in the window.
+The tuned café fallback also clicks inside Apple's window, through `osascript`, which needs its own entry in the same settings pane. It is the only path that clicks at fixed positions in the window.
 
 ### The generic clicker
 
@@ -200,7 +205,7 @@ A shield in the menu bar shows the state at a glance: a checkmark when online, c
 - the network and the last check, and why it needs a hand when it does;
 - the last portal it cleared, how, and when;
 - what is remembered for this network (its portal and how many recipes), with **Forget This Network**;
-- whether Location and Accessibility are allowed (click one to open its Settings pane), and whether a local model and an inbox are set;
+- whether Location and access to Apple's sign-in window are allowed (click one to open its Settings pane), and whether a local model and an inbox are set;
 - **Check Now**, **Pause** (for an hour, or until you join another network) and **Resume**;
 - the log, the captures folder and the last portal's page.
 
@@ -230,7 +235,7 @@ open "$HOME/Library/Logs/public-wifi-handler-captures"
 
 Every failed browser attempt keeps a capture folder with numbered HTML and PNG snapshots and a `result.json` of what it tried. Only the newest 30 are kept. `install.sh` also links the logs, recipes and aliases into a gitignored `logs/` folder in the checkout.
 
-`Public WiFi Handler.app` is ad-hoc signed, so rebuilding it makes macOS forget its Accessibility permission. It is rebuilt only when its source, icon or compiler changes, and the installer asks again when it is.
+`Public WiFi Handler.app` is ad-hoc signed, so rebuilding it makes macOS forget its access to Apple's sign-in window. It is rebuilt only when its source, icon or compiler changes, and the installer asks again when it is.
 
 ## Development
 

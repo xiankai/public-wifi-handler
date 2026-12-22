@@ -172,7 +172,8 @@ request_permissions() {
   answer_file="$(mktemp -t public-wifi-handler-access.XXXXXX)"
   echo "Public WiFi Handler needs two permissions. macOS may show two dialogs now:"
   echo "  1. Location: click Allow. It is used only to read the Wi-Fi network's name."
-  echo "  2. Accessibility: click Open System Settings and turn on Public WiFi Handler."
+  echo "  2. Apple's sign-in window: open System Settings and let Public WiFi Handler control Captive Network Assistant."
+  echo "     On macOS 27.3 and later, choose only that app. Before that, turn on Public WiFi Handler under Accessibility."
   open -n -W -g --stdout "${answer_file}" "${APP_BUNDLE}" --args --request-access >/dev/null 2>&1 || true
   repeat 1600; do
     [[ -s "${answer_file}" ]] && break
@@ -186,8 +187,8 @@ request_permissions() {
     *) echo "Location: no answer yet (${answer:-none}). Rerun ./install.sh to ask again." ;;
   esac
   case "${answer}" in
-    *accessibility=trusted*) echo "Accessibility: allowed." ;;
-    *) echo "Accessibility: turn on Public WiFi Handler in the System Settings pane macOS just opened." ;;
+    *accessibility=trusted*) echo "Sign-in window access: allowed." ;;
+    *) echo "Sign-in window access: not allowed yet. Let Public WiFi Handler control Captive Network Assistant in the System Settings pane macOS offered to open." ;;
   esac
 }
 
