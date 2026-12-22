@@ -39,6 +39,9 @@ async function startPortalServer(scenario) {
     confirmed: 0,
     deliverMail: true,
     silentProbesUntil: 0,
+    droppedCaptiveChecks: 0,
+    generalProbesDown: false,
+    replacesCaptivePage: false,
     redirectQuery: "",
   };
 
@@ -83,8 +86,17 @@ async function startPortalServer(scenario) {
     state.requests.push(`${request.method} ${url.pathname}`);
 
     if (url.pathname === "/hotspot-detect.html" || url.pathname === "/generate_204" || url.pathname === "/example") {
+      const isCaptiveCheck = url.pathname === "/hotspot-detect.html";
       if (!state.online && Date.now() < state.silentProbesUntil) return request.socket.destroy();
-      if (state.online) {
+      if (isCaptiveCheck && state.droppedCaptiveChecks > 0) {
+        state.droppedCaptiveChecks -= 1;
+        return request.socket.destroy();
+      }
+      if (!isCaptiveCheck && state.generalProbesDown) return request.socket.destroy();
+      if (!state.online && isCaptiveCheck && state.replacesCaptivePage) {
+        return response.writeHead(200, { "Content-Type": "text/html" }).end(fs.readFileSync(path.join(PORTALS, `${state.scenario}.html`)));
+      }
+      if (state.online || state.replacesCaptivePage) {
         if (url.pathname === "/generate_204") return response.writeHead(204).end();
         const body = url.pathname === "/example" ? "<h1>Example Domain</h1>" : SUCCESS_PAGE;
         return response.writeHead(200, { "Content-Type": "text/html" }).end(body);

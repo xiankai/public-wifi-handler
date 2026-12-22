@@ -176,44 +176,47 @@ http_status_from_headers() {
   awk 'toupper($1) ~ /^HTTP/ { code=$2 } END { print code }' "$1"
 }
 
+probe_reply_is_expected() {
+  local url="$1"
+  local headers="$2"
+  local body="$3"
+
+  case "${url}" in
+    "${CAPTIVE_CHECK_URL}")
+      grep -q "<BODY>Success</BODY>" "${body}"
+      ;;
+    "${GENERAL_CHECK_URL}")
+      [[ "$(http_status_from_headers "${headers}")" == "200" ]] && grep -qi "Example Domain" "${body}"
+      ;;
+    "${GSTATIC_CHECK_URL}")
+      [[ "$(http_status_from_headers "${headers}")" == "204" ]]
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 internet_probe_success() {
   local url="$1"
-  local expected="$2"
-  local headers body http_status
+  local headers body result
 
   headers="$(mktemp -t public-wifi-handler-internet-headers.XXXXXX)"
   body="$(mktemp -t public-wifi-handler-internet-body.XXXXXX)"
-  if ! curl --silent --show-error --connect-timeout 3 --max-time 8 \
+  result=1
+  if curl --silent --show-error --connect-timeout 3 --max-time 8 \
     --dump-header "${headers}" \
     --output "${body}" \
-    "${url}" >/dev/null 2>&1; then
-    rm -f "${headers}" "${body}"
-    return 1
+    "${url}" >/dev/null 2>&1 \
+    && probe_reply_is_expected "${url}" "${headers}" "${body}"; then
+    result=0
   fi
 
-  http_status="$(http_status_from_headers "${headers}")"
-  case "${expected}" in
-    example)
-      if [[ "${http_status}" == "200" ]] && grep -qi "Example Domain" "${body}"; then
-        rm -f "${headers}" "${body}"
-        return 0
-      fi
-      ;;
-    gstatic)
-      if [[ "${http_status}" == "204" ]]; then
-        rm -f "${headers}" "${body}"
-        return 0
-      fi
-      ;;
-  esac
-
   rm -f "${headers}" "${body}"
-  return 1
+  return "${result}"
 }
 
 general_internet_check_success() {
-  internet_probe_success "${GENERAL_CHECK_URL}" "example" \
-    || internet_probe_success "${GSTATIC_CHECK_URL}" "gstatic"
+  internet_probe_success "${GENERAL_CHECK_URL}" \
+    || internet_probe_success "${GSTATIC_CHECK_URL}"
 }
 
 online_check_success() {
@@ -557,6 +560,9 @@ run_captive_probes() {
     fi
 
     response_available=1
+    if probe_reply_is_expected "${probe_url}" "${response_headers}" "${response_body}"; then
+      response_expected=1
+    fi
     if grep -Eiq "${pattern}" "${response_headers}" "${response_body}"; then
       response_matches_target=1
     fi
@@ -933,12 +939,13 @@ press_in_window_if_open() {
 }
 
 open_portal_if_needed() {
-  local response_headers response_body location pattern response_matches_target response_available saved_location capture_run_dir window_location remembered_location
+  local response_headers response_body location pattern response_matches_target response_available response_expected saved_location capture_run_dir window_location remembered_location
   response_headers="$(mktemp -t public-wifi-handler-headers.XXXXXX)"
   response_body="$(mktemp -t public-wifi-handler-body.XXXXXX)"
   pattern="$(target_regex)"
   location=""
   response_available=0
+  response_expected=0
   response_matches_target=0
 
   run_captive_probes 3 8
@@ -968,6 +975,14 @@ open_portal_if_needed() {
       rm -f "${response_headers}" "${response_body}"
       return 0
     fi
+  fi
+
+  if [[ "${response_expected}" == "1" && "${response_matches_target}" != "1" && -z "${location}" ]] && online_check_success; then
+    STOP_AFTER_PORTAL=1
+    write_status "online_no_captive"
+    log "The first online check failed, but the probes answered normally and a second check passed. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
+    rm -f "${response_headers}" "${response_body}"
+    return 0
   fi
 
   if [[ -z "${location}" ]] && network_is_possible_target "${SSID}" && saved_location="$(usen_local_portal_fallback)"; then
