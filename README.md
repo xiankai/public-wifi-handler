@@ -24,7 +24,7 @@ cd public-wifi-handler
 ./install.sh
 ```
 
-The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler.app`, loads a LaunchAgent that runs every 30 seconds, and puts an icon in the menu bar. It then makes macOS ask for two permissions:
+The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler.app`, loads a LaunchAgent that runs every 30 seconds, and puts an icon in the menu bar. It then walks you through two permissions:
 
 | Permission | Why |
 |---|---|
@@ -33,7 +33,7 @@ The installer pulls Playwright and Chromium, builds a small `Public WiFi Handler
 
 Click **Allow** for Location. The second permission is under Privacy & Security in System Settings, and everything else works without it:
 
-- **macOS 27.3 and later:** in **System & App Protection Override**, let **Public WiFi Handler** control only **Captive Network Assistant**. It doesn't need control of your entire Mac.
+- **macOS 27.3 and later:** in **System & App Protection Override**, let **Public WiFi Handler** control only **Captive Network Assistant**. macOS doesn't prompt for this, so the installer opens the pane, shows that app in Finder and prints the steps. It doesn't need control of your entire Mac.
 - **Earlier versions:** turn on **Public WiFi Handler** under **Accessibility**. Those versions can't limit it to one app.
 
 Upgrading from annoying-wifi moves your settings, recipes and inbox aliases across.
