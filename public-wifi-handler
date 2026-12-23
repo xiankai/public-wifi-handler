@@ -549,6 +549,7 @@ run_captive_probes() {
   local connect_timeout="$1"
   local max_time="$2"
   local probe_url
+  probe_replies=""
   for probe_url in "${CAPTIVE_PROBE_URLS[@]}"; do
     : > "${response_headers}"
     : > "${response_body}"
@@ -556,12 +557,16 @@ run_captive_probes() {
       --dump-header "${response_headers}" \
       --output "${response_body}" \
       "${probe_url}" >/dev/null 2>&1; then
+      probe_replies+="${probe_url}=none "
       continue
     fi
 
     response_available=1
     if probe_reply_is_expected "${probe_url}" "${response_headers}" "${response_body}"; then
-      response_expected=1
+      probe_replies+="${probe_url}=normal "
+    else
+      response_replaced=1
+      probe_replies+="${probe_url}=replaced "
     fi
     if grep -Eiq "${pattern}" "${response_headers}" "${response_body}"; then
       response_matches_target=1
@@ -939,13 +944,14 @@ press_in_window_if_open() {
 }
 
 open_portal_if_needed() {
-  local response_headers response_body location pattern response_matches_target response_available response_expected saved_location capture_run_dir window_location remembered_location
+  local response_headers response_body location pattern response_matches_target response_available response_replaced probe_replies saved_location capture_run_dir window_location remembered_location
   response_headers="$(mktemp -t public-wifi-handler-headers.XXXXXX)"
   response_body="$(mktemp -t public-wifi-handler-body.XXXXXX)"
   pattern="$(target_regex)"
   location=""
   response_available=0
-  response_expected=0
+  response_replaced=0
+  probe_replies=""
   response_matches_target=0
 
   run_captive_probes 3 8
@@ -977,12 +983,21 @@ open_portal_if_needed() {
     fi
   fi
 
-  if [[ "${response_expected}" == "1" && "${response_matches_target}" != "1" && -z "${location}" ]] && online_check_success; then
-    STOP_AFTER_PORTAL=1
-    write_status "online_no_captive"
-    log "The first online check failed, but the probes answered normally and a second check passed. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown}"
-    rm -f "${response_headers}" "${response_body}"
-    return 0
+  if [[ "${response_matches_target}" != "1" && -z "${location}" ]]; then
+    if online_check_success; then
+      STOP_AFTER_PORTAL=1
+      write_status "online_no_captive"
+      log "The first online check failed, but no probe was redirected and a second check passed. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} probes=${probe_replies% }"
+      rm -f "${response_headers}" "${response_body}"
+      return 0
+    fi
+    if [[ "${response_replaced}" != "1" ]] && ! network_is_possible_target "${SSID}" && ! captive_window_is_running; then
+      STOP_AFTER_PORTAL=1
+      write_status "no_portal_window"
+      log "The online check failed twice, but no probe showed a portal. Leaving it to the next run. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} probes=${probe_replies% }"
+      rm -f "${response_headers}" "${response_body}"
+      return 0
+    fi
   fi
 
   if [[ -z "${location}" ]] && network_is_possible_target "${SSID}" && saved_location="$(usen_local_portal_fallback)"; then
@@ -1014,7 +1029,7 @@ open_portal_if_needed() {
 
   write_status "portal_detected" "${location}"
   if [[ "${GENERIC_PORTAL}" == "1" ]]; then
-    log "Detected a captive portal without Wi2/USEN markers. Trying the generic clicker. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location}"
+    log "Detected a captive portal without Wi2/USEN markers. Trying the generic clicker. ssid=${SSID:-unknown} ip=${WIFI_IP:-unknown} location=${location} probes=${probe_replies% }"
   elif portal_is_usen_local "${location}"; then
     log "Detected Tully's/USEN local captive portal redirect. Trying local API first, then native captive popup fallback. ssid=${SSID:-unknown} location=${location}"
   else
