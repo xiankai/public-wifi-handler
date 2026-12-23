@@ -3,8 +3,12 @@
 <body>
 <div id="logoArea"><img id="image_logo" alt="logo:.cafe_de_crie_wifi" src="images/Wi2_SP_Logo.jpg" /></div>
 <div id="terms_of_use">Wi2 Free Wi-Fi Service Terms and Conditions of Use</div>
-<form action="/login" method="post">
-  <input type="submit" value="Deny" id="button_deny" />
-  <input type="submit" value="Accept" id="button_accept" class="wi2-onetap-login-button" />
-</form>
+<input type="button" value="Deny" id="button_deny" />
+<input type="button" value="Accept" id="button_accept" class="wi2-onetap-login-button" />
+<script>
+document.getElementById("button_accept").addEventListener("click", async () => {
+  await fetch("/wi2auth/xhr/login", { method: "POST" });
+  location.href = "landing-static.html";
+});
+</script>
 </body></html>

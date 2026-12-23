@@ -37,7 +37,7 @@ Click **Allow** for Location and turn on **Public WiFi Handler** in the Accessib
 
 1. **Detect.** Every 30 seconds the launcher fetches `http://captive.apple.com/hotspot-detect.html`. A redirect or a page other than Apple's "Success" means a portal.
 2. **Identify.** Known portals are recognised from the captive response (`service.wi2.ne.jp`, `USEN Free Wi-Fi`, and so on), with the network name as a fallback hint. On those networks a second, general internet check also has to pass, because some of them let Apple's probe through before the rest of the internet.
-3. **Clear.** The portal goes to a headless Chromium helper: a tuned flow, a saved recipe, or the generic clicker. Tully's/USEN pages are submitted straight to their local API, because the page renders blank in headless Chromium.
+3. **Clear.** The portal goes to a headless Chromium helper: a tuned flow, a saved recipe, or the generic clicker. A Wi2 landing page with nothing to press is followed to its brand's consent page, and the helper returns to the landing page if that one doesn't load. Tully's/USEN pages are submitted straight to their local API, because the page renders blank in headless Chromium.
 4. **Confirm.** The run only counts once `captive.apple.com` reports success.
 
 ### Apple's sign-in window

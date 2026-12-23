@@ -40,6 +40,8 @@ async function startPortalServer(scenario) {
     deliverMail: true,
     silentProbesUntil: 0,
     redirectQuery: "",
+    wi2Landing: "wi2-landing-static.html",
+    wi2Consent: "served",
   };
 
   function deliverMail(address) {
@@ -145,9 +147,17 @@ async function startPortalServer(scenario) {
     }
 
     if (/^\/freewifi\/[^/]+\/(?:landing(?:-static)?\.html|index\.html)$/.test(url.pathname)) {
-      const name = url.pathname.endsWith("/index.html") ? "wi2-index.html" : "wi2-landing-static.html";
+      const isConsentPage = url.pathname.endsWith("/index.html");
+      if (isConsentPage && state.wi2Consent === "missing") return response.writeHead(404).end("not found");
+      if (isConsentPage && state.wi2Consent === "dropped") return request.socket.destroy();
+      const name = isConsentPage ? "wi2-index.html" : state.wi2Landing;
       const file = path.join(PORTALS, name);
       return response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fs.readFileSync(file));
+    }
+
+    if (url.pathname === "/wi2auth/xhr/login" && request.method === "POST") {
+      state.online = true;
+      return response.writeHead(200, { "Content-Type": "application/json" }).end("{}");
     }
 
     if (url.pathname.startsWith("/portal/")) {

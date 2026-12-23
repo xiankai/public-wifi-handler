@@ -27,20 +27,46 @@ test("click-through portal: ticks the terms box, skips the newsletter, clicks Co
   assert.deepEqual(run.server.state.submissions, [{ session: "abc123", terms: "yes" }]);
 });
 
-test("Wi2 landing page: goes to the brand's consent page and clicks Accept", async (t) => {
+async function runWi2Landing(t, serverState = {}) {
   const server = await startPortalServer("wi2-index");
   t.after(() => server.close());
+  Object.assign(server.state, serverState);
   const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "portal-capture-"));
   t.after(() => fs.rmSync(captureDir, { recursive: true, force: true }));
-  const run = await runHelper(`${server.origin}/freewifi/cafe-de-wifi/landing-static.html`, {
+  const landingUrl = `${server.origin}/freewifi/cafe-de-wifi/landing-static.html`;
+  const run = await runHelper(landingUrl, {
     PUBLIC_WIFI_CAPTURE_DIR: captureDir,
     PUBLIC_WIFI_VERIFY_URL: server.captiveUrl,
   });
+  return { ...run, server, landingUrl };
+}
+
+const WI2_CONSENT_REQUEST = "GET /freewifi/cafe-de-wifi/index.html";
+
+test("Wi2 landing page: goes to the brand's consent page and clicks Accept", async (t) => {
+  const run = await runWi2Landing(t);
   assert.equal(run.code, 0, run.stdout + run.stderr);
   assert.equal(run.result.result, "cleared");
   assert.deepEqual(run.result.clicked, ["Accept"]);
-  assert.equal(server.state.online, true);
+  assert.ok(run.server.state.requests.includes("POST /wi2auth/xhr/login"));
 });
+
+test("Wi2 landing page with its own Accept button: presses it without leaving", async (t) => {
+  const run = await runWi2Landing(t, { wi2Landing: "wi2-index.html", wi2Consent: "missing" });
+  assert.equal(run.code, 0, run.stdout + run.stderr);
+  assert.deepEqual(run.result.clicked, ["Accept"]);
+  assert.ok(!run.server.state.requests.includes(WI2_CONSENT_REQUEST));
+});
+
+for (const wi2Consent of ["missing", "dropped"]) {
+  test(`Wi2 landing page: returns to it when the consent page is ${wi2Consent}`, async (t) => {
+    const run = await runWi2Landing(t, { wi2Consent });
+    assert.equal(run.code, 2, run.stdout + run.stderr);
+    assert.equal(run.result.result, "no_action");
+    assert.equal(run.result.url, run.landingUrl);
+    assert.ok(run.server.state.requests.includes(WI2_CONSENT_REQUEST));
+  });
+}
 
 test("two-step portal: clicks Connect then Accept", async (t) => {
   const run = await runScenario(t, "two-step");
