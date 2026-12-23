@@ -236,7 +236,7 @@ open "$HOME/Library/Logs/public-wifi-handler-captures"
 
 Every failed browser attempt keeps a capture folder with numbered HTML and PNG snapshots and a `result.json` of what it tried. Only the newest 30 are kept. `install.sh` also links the logs, recipes and aliases into a gitignored `logs/` folder in the checkout.
 
-`Public WiFi Handler.app` is rebuilt only when its source, icon, compiler or signing team changes. It is ad-hoc signed by default, so macOS treats each rebuild as a new app and forgets its permissions, and the installer asks again.
+`Public WiFi Handler.app` is rebuilt only when its source, icon, compiler or signing team changes. It is ad-hoc signed by default, so macOS treats each rebuild as a new app and forgets its permissions, and the installer asks again. If a rebuild fails, the app already installed stays in place.
 
 To keep the permissions across rebuilds, sign it with your own Apple Development certificate (Xcode creates one for any Apple Account). Put its team ID in the config file and rerun `./install.sh`:
 
