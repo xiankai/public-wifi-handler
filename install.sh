@@ -177,6 +177,28 @@ write_app_icon() {
   rm -rf "$(dirname "${iconset}")"
 }
 
+restore_previous_app() {
+  local previous_bundle="$1"
+  rm -rf "${APP_BUNDLE}"
+  if [[ -e "${previous_bundle}" ]] && ! mv "${previous_bundle}" "${APP_BUNDLE}"; then
+    echo "Could not put the previous Public WiFi Handler.app back. It is saved at ${previous_bundle}." >&2
+    return 1
+  fi
+  rm -rf "${previous_bundle:h}"
+}
+
+keep_previous_app_or_click_handler() {
+  local previous_bundle="$1" reason="$2" next_step="$3"
+  if [[ -x "${previous_bundle}/Contents/MacOS/${APP_EXECUTABLE:t}" ]]; then
+    restore_previous_app "${previous_bundle}" || return 1
+    echo "${reason}, so the installed Public WiFi Handler.app was left as it was. ${next_step}" >&2
+    return
+  fi
+  write_click_handler_script
+  rm -rf "${previous_bundle:h}"
+  echo "${reason}, so Public WiFi Handler.app has no Accessibility helper. ${next_step}" >&2
+}
+
 build_app_bundle() {
   local previous_requirement previous_bundle
   SIGNING_IDENTITY="-"
@@ -198,18 +220,15 @@ build_app_bundle() {
   plutil -lint "${CONTENTS}/Info.plist" >/dev/null
   write_app_icon
   if ! command -v swiftc >/dev/null 2>&1; then
-    write_click_handler_script
-    echo "swiftc is missing, so Public WiFi Handler.app has no Accessibility helper. Install the Xcode Command Line Tools and rerun." >&2
+    keep_previous_app_or_click_handler "${previous_bundle}" "swiftc is missing" "Install the Xcode Command Line Tools and rerun."
     return 1
   fi
   if ! swiftc -O -o "${APP_EXECUTABLE}" "${HELPER_SOURCE}"; then
-    write_click_handler_script
-    echo "Compiling the Accessibility helper failed, so Public WiFi Handler.app has none. Fix the error above and rerun." >&2
+    keep_previous_app_or_click_handler "${previous_bundle}" "Compiling the Accessibility helper failed" "Fix the error above and rerun."
     return 1
   fi
   if ! sign_app_bundle; then
-    rm -rf "${APP_BUNDLE}"
-    if [[ -e "${previous_bundle}" ]]; then mv "${previous_bundle}" "${APP_BUNDLE}"; fi
+    restore_previous_app "${previous_bundle}" || return 1
     echo "Signing Public WiFi Handler.app failed, so the installed app was left as it was. Fix the error above and rerun." >&2
     return 1
   fi
