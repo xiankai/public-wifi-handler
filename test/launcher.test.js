@@ -166,6 +166,26 @@ test("launcher stays quiet when one online check fails but the probes answer nor
   assert.ok(!fs.existsSync(path.join(sandbox.logs, "public-wifi-handler.generic-backoff")));
 });
 
+test("launcher stays quiet when Apple's page keeps failing but no probe shows a portal", async (t) => {
+  const sandbox = makeSandbox(t);
+  const server = await startPortalServer("click-through");
+  t.after(() => server.close());
+  server.state.online = true;
+  server.state.droppedCaptiveChecks = 3;
+
+  const run = await runLauncher(sandbox, server);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(server.state.droppedCaptiveChecks, 0);
+  assert.equal(readStatus(sandbox).result, "no_portal_window");
+  assert.deepEqual(captureRuns(sandbox), []);
+  assert.ok(!readCalls(sandbox).some((call) => /^(terminal-notifier|open|osascript) /.test(call)), readCalls(sandbox).join("\n"));
+  assert.ok(!fs.existsSync(path.join(sandbox.logs, "public-wifi-handler.generic-backoff")));
+
+  const next = await runLauncher(sandbox, server);
+  assert.equal(next.code, 0, next.stderr);
+  assert.equal(readStatus(sandbox).result, "online_no_captive");
+});
+
 test("launcher still clears a portal that replaces Apple's page while the other probes answer normally", async (t) => {
   const sandbox = makeSandbox(t);
   const server = await startPortalServer("click-through");
