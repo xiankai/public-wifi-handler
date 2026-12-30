@@ -106,7 +106,7 @@ test("a tether address that answers carries the cloud calls, and one that does n
 
   fs.rmSync(portal.recipeDir, { recursive: true, force: true });
   portal.server.state.online = false;
-  const fallen = await portal.run({ PUBLIC_WIFI_LLM_URL: "http://127.0.0.1:9/v1", PUBLIC_WIFI_CLOUD_SOURCE_ADDRESS: "127.0.0.2" });
+  const fallen = await portal.run({ PUBLIC_WIFI_LLM_URL: "http://127.0.0.1:9/v1", PUBLIC_WIFI_CLOUD_SOURCE_ADDRESS: "192.0.2.1" });
   assert.equal(fallen.code, 0, fallen.stdout + fallen.stderr);
   assert.equal(fallen.result.modelRoute, "default");
 });
