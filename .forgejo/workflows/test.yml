@@ -69,5 +69,7 @@ jobs:
         working-directory: /tmp/repo/web
         run: |
           set -eu
-          bun run start --port 3000 &
+          node_modules/.bin/next start --port 3000 &
+          server=$!
+          trap 'kill "$server"' EXIT
           curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ | grep -qi 'wifi'
