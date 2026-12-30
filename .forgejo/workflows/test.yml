@@ -1,0 +1,73 @@
+name: tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REPO_URL: https://forgejo.tailscale.bespectacledcyborg.com/${{ github.repository }}.git
+  TESTED_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
+
+jobs:
+  handler:
+    runs-on: ubuntu-latest
+    container:
+      image: node:26-bookworm
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git init --quiet /tmp/repo
+          git -C /tmp/repo -c http.extraHeader="Authorization: token ${RUN_TOKEN}" fetch --quiet --depth 1 "$REPO_URL" "$TESTED_REF"
+          git -C /tmp/repo -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+        env:
+          RUN_TOKEN: ${{ github.token }}
+      - name: Install
+        working-directory: /tmp/repo
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends zsh >/dev/null
+          npm install --no-audit --no-fund
+          node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - name: Tests
+        working-directory: /tmp/repo
+        run: npm test
+
+  web:
+    runs-on: ubuntu-latest
+    container:
+      image: node:26-bookworm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        run: |
+          set -eu
+          git init --quiet /tmp/repo
+          git -C /tmp/repo -c http.extraHeader="Authorization: token ${RUN_TOKEN}" fetch --quiet --depth 1 "$REPO_URL" "$TESTED_REF"
+          git -C /tmp/repo -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+        env:
+          RUN_TOKEN: ${{ github.token }}
+      - name: Install with the Bun version from package.json
+        working-directory: /tmp/repo/web
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          bun install --frozen-lockfile
+      - name: Types
+        working-directory: /tmp/repo/web
+        run: bun x tsc --noEmit
+      - name: Build
+        working-directory: /tmp/repo/web
+        run: bun run build
+      - name: The built page answers
+        working-directory: /tmp/repo/web
+        run: |
+          set -eu
+          bun run start --port 3000 &
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ | grep -qi 'wifi'
